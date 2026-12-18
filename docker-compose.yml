@@ -1,0 +1,58 @@
+# =============================================================================
+# dz-wx-knowledge_challenge · 本地开发编排
+# 当前(P1-A)仅包含 PostgreSQL 16 + pgvector 数据库服务。
+# 后续 P6 会在此追加 backend(FastAPI)服务,并用 depends_on + healthcheck 编排。
+#
+# 启动:  docker compose up -d db
+# 状态:  docker compose ps
+# 日志:  docker compose logs -f db
+# 重置:  docker compose down -v   (删除数据卷,得到全新库)
+#
+# 说明:默认值仅用于本机开发,可用同名环境变量或根目录 .env 覆盖;
+#      生产密码/密钥一律通过部署平台环境变量注入,不要写进本文件。
+# =============================================================================
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: dz-learn-pgvector
+    restart: unless-stopped
+    environment:
+      # 官方镜像约定的初始化变量(仅在数据卷为空、首次初始化时生效)
+      POSTGRES_USER: ${POSTGRES_USER:-dzlearn}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dzlearn_dev_pwd}
+      POSTGRES_DB: ${POSTGRES_DATABASE:-yu_ai_learn}
+    ports:
+      # 宿主机 5434 -> 容器 5432。
+      # 实测本机原生 PostgreSQL 18 的 postgresql.conf 配置 port=5433 且 listen_addresses='*',
+      # 即 IPv4 0.0.0.0:5433 已被原生服务占用;若映射 5433,Windows 侧流量会被原生 PG 接管
+      # (表现为用正确密码仍报 Password 认证失败,且 Docker 容器日志无对应连接)。
+      # 因此本 Docker 开发库固定使用实测空闲的 5434,与原生 PG(5433)共存、互不干扰。
+      # 后端在本机裸跑(uvicorn)连接 localhost:5434;后端容器化后在 compose 网络内连接 db:5432。
+      - "${PG_HOST_PORT:-5434}:5432"
+    volumes:
+      # 命名卷持久化数据,容器删除/重建后数据仍在
+      - pgdata:/var/lib/postgresql/data
+      # 首次启动自动执行建表 DDL(只读挂载)
+      - ./backend/sql/init_postgres.sql:/docker-entrypoint-initdb.d/01_init_postgres.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-dzlearn} -d ${POSTGRES_DATABASE:-yu_ai_learn}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - dz-learn-net
+
+volumes:
+  pgdata:
+    name: dz_ai_learn_pgdata
+
+networks:
+  dz-learn-net:
+    name: dz_ai_learn_net
+    driver: bridge
