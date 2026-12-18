@@ -23,13 +23,14 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dzlearn_dev_pwd}
       POSTGRES_DB: ${POSTGRES_DATABASE:-yu_ai_learn}
     ports:
-      # 宿主机 5434 -> 容器 5432。
-      # 实测本机原生 PostgreSQL 18 的 postgresql.conf 配置 port=5433 且 listen_addresses='*',
-      # 即 IPv4 0.0.0.0:5433 已被原生服务占用;若映射 5433,Windows 侧流量会被原生 PG 接管
-      # (表现为用正确密码仍报 Password 认证失败,且 Docker 容器日志无对应连接)。
+      # 仅绑定宿主机回环地址 127.0.0.1:5434 -> 容器 5432,同一局域网的其他机器不可访问,
+      # 避免弱密码开发库暴露到 LAN。
+      # 端口选 5434 的原因:实测本机原生 PostgreSQL 18 的 postgresql.conf 配置 port=5433 且
+      # listen_addresses='*',即 IPv4 0.0.0.0:5433 已被原生服务占用;若映射 5433,Windows 侧流量
+      # 会被原生 PG 接管(表现为用正确密码仍报 Password 认证失败,且容器日志无对应连接)。
       # 因此本 Docker 开发库固定使用实测空闲的 5434,与原生 PG(5433)共存、互不干扰。
       # 后端在本机裸跑(uvicorn)连接 localhost:5434;后端容器化后在 compose 网络内连接 db:5432。
-      - "${PG_HOST_PORT:-5434}:5432"
+      - "127.0.0.1:${PG_HOST_PORT:-5434}:5432"
     volumes:
       # 命名卷持久化数据,容器删除/重建后数据仍在
       - pgdata:/var/lib/postgresql/data
