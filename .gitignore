@@ -221,3 +221,40 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ============================================================
+# 项目专属:Node/Taro/Vue3/微信小程序 + 运行时数据 + AI 工具产物
+# ============================================================
+
+# Node / Taro / Vue3
+node_modules/
+.swc/
+# 注:dist/、build/ 已在上方通用模板忽略
+
+# 微信开发者工具
+project.private.config.json
+
+# 后端运行时数据(上传文件、本地向量/数据库文件)
+backend/data/
+
+# 微信云托管环境变量导入文件(含真实密钥,切勿提交)
+wxcloudrun*.env.json
+
+# 本地环境与密钥补充(.env 已在上方忽略)
+.env.local
+*.local
+
+# IDE / 操作系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# AI / 浏览器工具产生的临时产物
+.screenshots/
+.playwright-mcp/
+
+# 本地教学 / SDD 过程文档(仅本地保留,不发布到 GitHub)
+# 带教复现计划与 OpenSpec 变更产物(proposal / design / tasks / specs)
+/复现开发计划.md
+/openspec/
