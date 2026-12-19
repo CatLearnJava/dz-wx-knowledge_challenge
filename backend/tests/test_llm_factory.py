@@ -37,6 +37,9 @@ def configured(monkeypatch):
     monkeypatch.setattr(settings, "qwen_base_url", "")
     monkeypatch.setattr(settings, "qwen_model", "qwen-plus")
 
+    monkeypatch.setattr(settings, "llm_timeout_seconds", 60.0)
+    monkeypatch.setattr(settings, "llm_max_retries", 2)
+
 
 def test_create_deepseek_model(configured):
     model = create_chat_model(provider="deepseek")
@@ -47,6 +50,9 @@ def test_create_deepseek_model(configured):
     assert model.openai_api_key.get_secret_value() == "fake-deepseek-key"
     assert model.temperature == 0.4
     assert model.max_tokens == 4096
+    assert model.request_timeout == 60.0
+    assert model.max_retries == 2
+    assert model.stream_usage is None
 
 
 def test_create_qwen_model_uses_dashscope_key_and_qwen_base_url(
@@ -60,6 +66,8 @@ def test_create_qwen_model_uses_dashscope_key_and_qwen_base_url(
     assert model.model_name == "qwen-plus"
     assert model.openai_api_base == "https://qwen.example.com/v1"
     assert model.openai_api_key.get_secret_value() == "fake-dashscope-key"
+    # qwen 默认开启 stream_usage，流式末尾 chunk 可拿到 usage
+    assert model.stream_usage is True
 
 
 def test_qwen_base_url_falls_back_to_dashscope_base_url(configured):
@@ -198,3 +206,34 @@ def test_different_model_does_not_reuse_cache(configured, monkeypatch):
     first = create_chat_model(provider="qwen", model="qwen-plus")
     second = create_chat_model(provider="qwen", model="qwen-max")
     assert first is not second
+
+
+def test_timeout_and_retries_from_settings(configured, monkeypatch):
+    monkeypatch.setattr(settings, "llm_timeout_seconds", 12.5)
+    monkeypatch.setattr(settings, "llm_max_retries", 5)
+
+    model = create_chat_model(provider="deepseek")
+
+    assert model.request_timeout == 12.5
+    assert model.max_retries == 5
+
+
+def test_extra_can_override_provider_default(configured):
+    model = create_chat_model(provider="qwen", extra={"stream_usage": False})
+    assert model.stream_usage is False
+
+
+def test_cache_invalidates_when_timeout_changes(configured, monkeypatch):
+    first = create_chat_model(provider="deepseek")
+    monkeypatch.setattr(settings, "llm_timeout_seconds", 30.0)
+    second = create_chat_model(provider="deepseek")
+    assert second is not first
+    assert second.request_timeout == 30.0
+
+
+def test_cache_invalidates_when_retries_change(configured, monkeypatch):
+    first = create_chat_model(provider="deepseek")
+    monkeypatch.setattr(settings, "llm_max_retries", 0)
+    second = create_chat_model(provider="deepseek")
+    assert second is not first
+    assert second.max_retries == 0

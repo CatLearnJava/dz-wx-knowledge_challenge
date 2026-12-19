@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     qwen_base_url: str = Field(default="")  ## 优先使用 QWEN_BASE_URL，为空时回退 dashscope_base_url
     qwen_model: str = Field(default="qwen-plus")
 
+    # LLM 运行时默认参数（所有 provider 共用，构建 ChatOpenAI 时传入）
+    llm_timeout_seconds: float = Field(default=60.0, gt=0)
+    llm_max_retries: int = Field(default=2, ge=0)
+
     # 应用侧数据库唯一契约：SQLAlchemy 2.x 异步引擎 URL（+asyncpg 驱动）。
     # 默认值仅用于本机开发，与 docker-compose.yml 提供的开发库一致；
     # 生产环境必须通过环境变量 DATABASE_URL 注入，不要在代码或镜像中携带真实密码。

@@ -42,6 +42,8 @@ class ProviderConfig:
     api_key: str
     base_url: str
     default_model: str
+    # 厂商专属默认构造参数（如 qwen 开启 stream_usage 以便流式末尾 chunk 返回 usage）
+    default_extra: tuple[tuple[str, Any], ...] = ()
 
 
 def _provider_configs() -> dict[str, ProviderConfig]:
@@ -59,6 +61,7 @@ def _provider_configs() -> dict[str, ProviderConfig]:
             # QWEN_BASE_URL 优先；未配置时回退 DASHSCOPE_BASE_URL 兼容端点
             base_url=settings.qwen_base_url or settings.dashscope_base_url,
             default_model=settings.qwen_model,
+            default_extra=(("stream_usage", True),),
         ),
     }
 
@@ -134,6 +137,8 @@ def _build_chat_model(
     api_key: str,
     temperature: float,
     max_tokens: int,
+    timeout_seconds: float,
+    max_retries: int,
     extra_json: str,
 ) -> ChatOpenAI:
     extra = json.loads(extra_json)
@@ -143,9 +148,17 @@ def _build_chat_model(
         api_key=api_key,
         temperature=temperature,
         max_tokens=max_tokens,
+        timeout=timeout_seconds,
+        max_retries=max_retries,
         **extra,
     )
-    logger.info("创建 LLM 模型：provider=%s, model=%s", provider, model)
+    logger.info(
+        "创建 LLM 模型：provider=%s, model=%s, timeout=%ss, max_retries=%s",
+        provider,
+        model,
+        timeout_seconds,
+        max_retries,
+    )
     return model_obj
 
 
@@ -164,7 +177,10 @@ def create_chat_model(
     配置错误时抛 LLMConfigError，不静默降级。
     """
     config, resolved_model = _resolve(provider, model)
-    extra_json = _freeze_extra(extra)
+    settings = get_settings()
+    # 厂商默认构造参数在前，调用方 extra 可覆盖（如显式关闭 stream_usage）
+    merged_extra = {**dict(config.default_extra), **(extra or {})}
+    extra_json = _freeze_extra(merged_extra)
     return _build_chat_model(
         config.name,
         resolved_model,
@@ -172,6 +188,8 @@ def create_chat_model(
         config.api_key,
         temperature,
         max_tokens,
+        settings.llm_timeout_seconds,
+        settings.llm_max_retries,
         extra_json,
     )
 
