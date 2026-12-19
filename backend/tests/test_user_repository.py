@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.db.models import User
-from app.repositories import user_repository
+from app.modules.user import repository as user_repository
 
 
 async def test_find_missing_openid_returns_none(db_session) -> None:
