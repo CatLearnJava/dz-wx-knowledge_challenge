@@ -5,7 +5,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from app.modules.quiz.output_schemas import QuizOutput
+from app.modules.quiz.llm_output_schemas import QuizOutput
 from app.modules.quiz.schemas import (
     Question,
     QuestionOption,
