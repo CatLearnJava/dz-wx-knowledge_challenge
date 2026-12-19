@@ -27,8 +27,23 @@ class Settings(BaseSettings):
 
     app_api_key: str = Field(default="dev-api-key-123")
 
+    # 模型切换：调用级参数优先，未传时使用这里的默认值；首发支持 deepseek、qwen
+    default_llm_provider: str = Field(default="deepseek")
     default_model: str = Field(default="deepseek-chat")
-    supported_models: str = Field(default="deepseek-chat")
+    supported_models: str = Field(default="deepseek-chat,qwen-plus")
+
+    # DeepSeek（OpenAI 兼容协议）
+    deepseek_api_key: str = Field(default="")
+    deepseek_base_url: str = Field(default="https://api.deepseek.com")
+    deepseek_model: str = Field(default="deepseek-chat")
+
+    # 阿里百炼 / Qwen（OpenAI 兼容协议；Qwen 复用 DASHSCOPE_API_KEY）
+    dashscope_api_key: str = Field(default="")
+    dashscope_base_url: str = Field(
+        default="https://dashscope.aliyuncs.com/compatible-mode/v1"
+    )
+    qwen_base_url: str = Field(default="")  ## 优先使用 QWEN_BASE_URL，为空时回退 dashscope_base_url
+    qwen_model: str = Field(default="qwen-plus")
 
     # 应用侧数据库唯一契约：SQLAlchemy 2.x 异步引擎 URL（+asyncpg 驱动）。
     # 默认值仅用于本机开发，与 docker-compose.yml 提供的开发库一致；
