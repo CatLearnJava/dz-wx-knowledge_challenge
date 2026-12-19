@@ -1,0 +1,52 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/app/core/config.py 向上两级即 backend/ 目录
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+# 锚定到 backend/.env 的绝对路径，避免从仓库根等其它工作目录启动时按 cwd 相对路径找不到文件
+ENV_FILE = BACKEND_DIR / ".env"
+
+
+class Settings(BaseSettings):
+
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE,  ## 始终读取 backend/.env（绝对路径，与启动时的 cwd 无关）
+        env_file_encoding="utf-8",  ## 指定读取 .env 文件时使用的字符编码
+        case_sensitive=False,  ## 环境变量名匹配不区分大小写
+        extra="ignore",  ## .env 中尚未在本阶段建模的键（DEEPSEEK/DASHSCOPE/COS/微信等）先忽略，避免启动即 ValidationError；P2 起按需补声明
+    )
+    
+    app_name: str = Field(default="dz-knowledge-challenge")
+    app_env: str = Field(default="development")
+    app_version: str = Field(default="0.1.0")
+    api_v1_prefix: str = Field(default="/api/v1")
+    debug: bool = Field(default=True)
+
+    app_api_key: str = Field(default="dev-api-key-123")
+
+    default_model: str = Field(default="deepseek-chat")
+    supported_models: str = Field(default="deepseek-chat")
+
+    # 应用侧数据库唯一契约：SQLAlchemy 2.x 异步引擎 URL（+asyncpg 驱动）。
+    # 默认值仅用于本机开发，与 docker-compose.yml 提供的开发库一致；
+    # 生产环境必须通过环境变量 DATABASE_URL 注入，不要在代码或镜像中携带真实密码。
+    database_url: str = Field(
+        default="postgresql+asyncpg://dzlearn:dzlearn_dev_pwd@127.0.0.1:5434/yu_ai_learn"
+    )
+
+    # SQLAlchemy 异步连接池参数（默认使用 AsyncAdaptedQueuePool）
+    db_pool_size: int = Field(default=5)  ## 常驻连接数
+    db_max_overflow: int = Field(default=10)  ## 突发流量下允许超出 pool_size 的最大连接数
+    db_pool_pre_ping: bool = Field(default=True)  ## 取连接前先 ping，避免拿到已被数据库/网络关闭的死连接
+
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
