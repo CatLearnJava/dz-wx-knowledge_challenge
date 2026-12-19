@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     # LLM 运行时默认参数（所有 provider 共用，构建 ChatOpenAI 时传入）
     llm_timeout_seconds: float = Field(default=60.0, gt=0)
     llm_max_retries: int = Field(default=2, ge=0)
+    # 模型实例缓存 TTL（秒）；设为 0 关闭缓存
+    llm_cache_ttl_seconds: float = Field(default=3600.0, ge=0)
 
     # 可选登录态 JWT 解析密钥（与源项目同算法 HS256）
     jwt_secret: str = Field(default="change-me-in-production")

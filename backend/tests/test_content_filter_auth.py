@@ -12,6 +12,7 @@ from app.common.auth import decode_token, get_optional_user
 from app.common.content_filter import check_content, get_blocked_keywords
 from app.common.exceptions import AuthenticationError
 from app.core.config import settings
+from app.core.request_context import get_user_id
 
 SOURCE_KEYWORDS = [
     "暴力",
@@ -95,12 +96,15 @@ def test_decode_token_invalid_raises():
 
 async def test_get_optional_user_no_header_returns_none():
     assert await get_optional_user(make_request()) is None
+    assert get_user_id() == "-"
 
 
 async def test_get_optional_user_valid_token_returns_user_id():
     token = make_token({"user_id": 42, "openid": "openid-42"})
     request = make_request({"Authorization": f"Bearer {token}"})
     assert await get_optional_user(request) == 42
+    # 鉴权通过后写入请求上下文，后续日志自动携带 user_id
+    assert get_user_id() == "42"
 
 
 @pytest.mark.parametrize(
@@ -115,3 +119,4 @@ async def test_get_optional_user_valid_token_returns_user_id():
 async def test_get_optional_user_invalid_token_returns_none(token):
     request = make_request({"Authorization": f"Bearer {token}"})
     assert await get_optional_user(request) is None
+    assert get_user_id() == "-"

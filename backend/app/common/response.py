@@ -17,3 +17,12 @@ class ApiResponse(BaseModel):
     @classmethod
     def error(cls, code: int, message: str) -> "ApiResponse":
         return cls(code=code, message=message, data=None)
+
+
+class ErrorResponse(BaseModel):
+    """统一错误响应体：在 {code, message, data} 基础上增加链路追踪 trace_id。"""
+
+    code: int
+    message: str
+    data: Optional[Any] = None
+    trace_id: Optional[str] = None

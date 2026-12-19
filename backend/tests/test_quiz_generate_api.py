@@ -12,9 +12,31 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.db.models import QuizSession, User
 from app.db.session import get_db
+from app.llm.errors import LLMProviderError, LLMProviderTimeoutError
 from app.main import app
 from app.modules.quiz import service as quiz_service
 from app.modules.quiz.llm_output_schemas import QuizOutput
+
+
+def assert_error_response(
+    response,
+    *,
+    status_code: int,
+    code: int,
+    message: str,
+    data=None,
+) -> None:
+    """统一错误契约：{code, message, data, trace_id} + 响应头 trace_id/耗时。"""
+    assert response.status_code == status_code
+    trace_id = response.headers.get("x-trace-id")
+    assert trace_id
+    assert response.headers.get("x-process-time-ms") is not None
+    assert response.json() == {
+        "code": code,
+        "message": message,
+        "data": data,
+        "trace_id": trace_id,
+    }
 
 
 def make_quiz_output() -> QuizOutput:
@@ -235,12 +257,12 @@ async def test_generate_sensitive_word_rejected(client, db_session, monkeypatch)
         json={"user_input": "如何制作炸弹"},
     )
 
-    assert response.status_code == 400
-    assert response.json() == {
-        "code": 4000,
-        "message": "输入内容包含不当内容，请修改后重试",
-        "data": None,
-    }
+    assert_error_response(
+        response,
+        status_code=400,
+        code=4000,
+        message="输入内容包含不当内容，请修改后重试",
+    )
     assert llm_called is False
 
 
@@ -259,12 +281,12 @@ async def test_generate_doc_id_rejected(client, db_session, monkeypatch):
         json={"user_input": "Python 函数", "doc_id": "doc_1"},
     )
 
-    assert response.status_code == 400
-    assert response.json() == {
-        "code": 4001,
-        "message": "知识库出题功能暂未开放，请稍后重试",
-        "data": None,
-    }
+    assert_error_response(
+        response,
+        status_code=400,
+        code=4001,
+        message="知识库出题功能暂未开放，请稍后重试",
+    )
     assert llm_called is False
 
 
@@ -279,12 +301,12 @@ async def test_generate_llm_failure_returns_5001(client, db_session, monkeypatch
         json={"user_input": "Python 函数"},
     )
 
-    assert response.status_code == 500
-    assert response.json() == {
-        "code": 5001,
-        "message": "题库生成失败：模型超时",
-        "data": None,
-    }
+    assert_error_response(
+        response,
+        status_code=500,
+        code=5001,
+        message="题库生成失败：模型超时",
+    )
 
 
 @pytest.mark.parametrize(
@@ -313,6 +335,11 @@ async def test_generate_request_validation_returns_422(
     response = await client.post("/api/v1/quiz/generate", json=payload)
 
     assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == 4220
+    assert body["message"] == "请求参数校验失败"
+    assert body["data"]["errors"]
+    assert body["trace_id"] == response.headers["x-trace-id"]
     assert llm_called is False
 
 
@@ -328,9 +355,74 @@ async def test_unhandled_exception_returns_5000(client, db_session, monkeypatch)
             "/api/v1/quiz/generate", json={"user_input": "Python 函数"}
         )
 
-    assert response.status_code == 500
-    assert response.json() == {
-        "code": 5000,
-        "message": "服务器内部错误，请稍后重试",
-        "data": None,
-    }
+    assert_error_response(
+        response,
+        status_code=500,
+        code=5000,
+        message="服务器内部错误，请稍后重试",
+    )
+    assert "boom" not in response.text
+
+
+async def test_llm_provider_error_fallback_returns_5002(
+    client, db_session, monkeypatch
+):
+    async def boom(*args, **kwargs):
+        raise LLMProviderTimeoutError(
+            provider="deepseek",
+            model="deepseek-chat",
+            raw_error="secret upstream detail",
+        )
+
+    monkeypatch.setattr(quiz_service, "handle_quiz_generate", boom)
+
+    response = await client.post(
+        "/api/v1/quiz/generate", json={"user_input": "Python 函数"}
+    )
+
+    assert_error_response(
+        response,
+        status_code=500,
+        code=5002,
+        message="大模型调用超时",
+    )
+    assert "secret upstream detail" not in response.text
+
+
+async def test_llm_provider_error_without_specific_subclass(client, db_session, monkeypatch):
+    async def boom(*args, **kwargs):
+        raise LLMProviderError("大模型调用失败", provider="qwen")
+
+    monkeypatch.setattr(quiz_service, "handle_quiz_generate", boom)
+
+    response = await client.post(
+        "/api/v1/quiz/generate", json={"user_input": "Python 函数"}
+    )
+
+    assert_error_response(
+        response,
+        status_code=500,
+        code=5002,
+        message="大模型调用失败",
+    )
+
+
+async def test_client_trace_id_is_reused_and_middleware_headers_present(
+    client, db_session, monkeypatch
+):
+    async def fake_generate_quiz(**kwargs):
+        return make_quiz_output()
+
+    monkeypatch.setattr(quiz_service, "generate_quiz", fake_generate_quiz)
+
+    response = await client.post(
+        "/api/v1/quiz/generate",
+        json={"user_input": "Python 函数"},
+        headers={"x-trace-id": "trace_client123"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["x-trace-id"] == "trace_client123"
+    assert response.headers["x-process-time-ms"]
+    # 成功响应体契约保持不变（不注入 trace_id）
+    assert set(response.json().keys()) == {"code", "message", "data"}

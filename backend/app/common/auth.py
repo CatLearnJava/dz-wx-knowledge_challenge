@@ -7,6 +7,7 @@ from fastapi import Request
 
 from app.common.exceptions import AuthenticationError
 from app.core.config import get_settings
+from app.core.request_context import set_user_id
 
 ALGORITHM = "HS256"
 
@@ -45,4 +46,6 @@ async def get_optional_user(request: Request) -> Optional[int]:
     # bool 是 int 子类，显式排除，避免 True/False 被当成用户 ID
     if not isinstance(user_id, int) or isinstance(user_id, bool):
         return None
+    # 写入请求上下文，后续日志自动带上 user_id
+    set_user_id(str(user_id))
     return user_id

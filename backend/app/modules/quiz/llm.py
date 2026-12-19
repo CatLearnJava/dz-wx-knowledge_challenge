@@ -1,11 +1,9 @@
-"""出题 LLM 调用：prompt 与结构化输出（模型实例由统一工厂创建）。"""
+"""出题 LLM 调用：prompt 与结构化输出（模型实例由统一模型工厂创建）。"""
 
 from langchain_core.prompts import ChatPromptTemplate
 
-from app.common.llm_errors import LLMProviderError, translate_llm_exception
-from app.common.llm_factory import create_chat_model
-from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.llm import create_chat_model, resolve_llm_target, run_llm_call
 from app.modules.quiz.llm_output_schemas import QuizOutput
 
 logger = get_logger(__name__)
@@ -40,14 +38,18 @@ async def generate_quiz(
 ) -> QuizOutput:
     """调用 LLM 生成结构化题目。
 
-    模型实例经 ``create_chat_model`` 工厂按环境默认 provider/model 创建；
-    调用异常经 ``translate_llm_exception`` 归一化为 ``LLMProviderError``（安全文案，
-    细节放 raw_error），由 service 统一包装为业务错误。
+    模型实例经 ``create_chat_model`` 工厂创建；``run_llm_call`` 负责耗时、
+    异常归一化（``LLMProviderError``，安全文案 + raw_error）与调用元数据日志；
+    解析失败由 service 统一包装为业务错误。
     """
+    provider, model = resolve_llm_target()
     # 显式指定 function_calling：LangChain 默认的 json_schema 走 OpenAI Structured Outputs API，
-    # DeepSeek 不支持；function_calling 走 OpenAI 兼容的工具调用协议
-    structured_llm = create_chat_model(temperature=0.4).with_structured_output(
-        QuizOutput, method="function_calling"
+    # DeepSeek 不支持；function_calling 走 OpenAI 兼容的工具调用协议。
+    # include_raw=True 保留原始响应，便于提取 usage/finish_reason 并区分解析失败。
+    structured_llm = create_chat_model(
+        provider=provider, model=model, temperature=0.4
+    ).with_structured_output(
+        QuizOutput, method="function_calling", include_raw=True
     )
     prompt = ChatPromptTemplate.from_messages(
         [
@@ -56,19 +58,21 @@ async def generate_quiz(
         ]
     )
     chain = prompt | structured_llm
-    try:
-        result = await chain.ainvoke(
+    call_result = await run_llm_call(
+        provider=provider,
+        model=model,
+        call=lambda: chain.ainvoke(
             {
                 "user_input": user_input,
                 "question_count": question_count,
                 "difficulty": difficulty,
             }
-        )
-    except LLMProviderError:
-        raise
-    except Exception as exc:
-        provider = get_settings().default_llm_provider.strip().lower() or "unknown"
-        raise translate_llm_exception(exc, provider=provider) from exc
+        ),
+        temperature=0.4,
+        logger=logger,
+        operation="quiz_generate",
+    )
+    result: QuizOutput = call_result.data
 
     logger.info("出题 LLM 返回成功：题目数=%s", len(result.questions))
     return result

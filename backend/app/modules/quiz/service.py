@@ -12,8 +12,8 @@ from app.common.exceptions import (
     KnowledgeBaseError,
     QuizGenerationError,
 )
-from app.common.llm_errors import LLMProviderError
 from app.core.logging import get_logger
+from app.llm.errors import LLMProviderError
 from app.modules.quiz import repository
 from app.modules.quiz.llm import generate_quiz
 from app.modules.quiz.schemas import QuizGenerateRequest, QuizGenerateResponse
@@ -41,7 +41,7 @@ async def handle_quiz_generate(
             difficulty=req.difficulty,
         )
     except LLMProviderError as exc:
-        # 仅记录安全文案；raw_error 细节由 llm_errors 统一写日志，不透传给前端
+        # 仅记录安全文案；raw_error 细节由 app.llm.errors 统一写日志，不透传给前端
         logger.error(
             "出题 LLM 调用失败：provider=%s, message=%s", exc.provider, exc.message
         )
