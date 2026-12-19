@@ -1,12 +1,10 @@
 """user_repository 集成测试：真实 PG 测试库 + 真实 AsyncSession。
 
-覆盖源 user_repository.py 的 5 个函数及其返回 dict 契约，
+覆盖源 user_repository.py 的 5 个函数及其统一 5 字段返回契约，
 并额外锁定 openid 唯一约束在 ORM 写入路径上同样生效。
 """
 
 from __future__ import annotations
-
-from datetime import datetime
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -37,25 +35,26 @@ async def test_create_user_contract_and_persistence(db_session) -> None:
 
     fetched = await user_repository.find_user_by_openid(db_session, "openid-001")
     assert fetched is not None
+    assert set(fetched.keys()) == set(created.keys())
     assert fetched["id"] == created["id"]
     assert fetched["nickname"] == "学习者"
-    assert isinstance(fetched["created_at"], datetime)
-    assert isinstance(fetched["updated_at"], datetime)
+    assert "created_at" not in fetched
+    assert "updated_at" not in fetched
 
 
-async def test_get_user_by_id_brief_contract(db_session) -> None:
+async def test_get_user_by_id_contract(db_session) -> None:
     created = await user_repository.create_user(db_session, "openid-002")
 
-    brief = await user_repository.get_user_by_id(db_session, created["id"])
-    assert brief is not None
-    assert set(brief.keys()) == {
+    user = await user_repository.get_user_by_id(db_session, created["id"])
+    assert user is not None
+    assert set(user.keys()) == {
         "id",
         "openid",
         "nickname",
         "avatar_url",
         "total_xp",
     }
-    assert brief["openid"] == "openid-002"
+    assert user["openid"] == "openid-002"
 
     assert await user_repository.get_user_by_id(db_session, 9_999_999) is None
 
