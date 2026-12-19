@@ -2,6 +2,7 @@
 
 每个异常携带对外契约所需的 HTTP 状态码、业务码与默认文案，
 由 ``app.main`` 注册的统一异常处理器转换为 ``{code, message, data}`` 响应。
+LLMConfigError 仅由模型工厂抛出；运行时 LLM 错误见 ``app.common.llm_errors``。
 """
 
 
@@ -49,10 +50,19 @@ class QuizGenerationError(AppError):
     default_message = "题库生成失败，请稍后重试"
 
 
+class LLMConfigError(AppError):
+    """模型工厂配置错误（未知 provider/model、缺少密钥或 base_url 等）。"""
+
+    status_code = 500
+    code = 5000
+    default_message = "模型配置错误"
+
+
 __all__ = [
     "AppError",
     "AuthenticationError",
     "ContentFilterError",
     "KnowledgeBaseError",
     "QuizGenerationError",
+    "LLMConfigError",
 ]
