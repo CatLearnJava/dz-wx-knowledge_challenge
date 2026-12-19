@@ -1,10 +1,9 @@
-"""出题 LLM 调用：ChatOpenAI 工厂、prompt 与结构化输出。"""
-
-from functools import lru_cache
+"""出题 LLM 调用：prompt 与结构化输出（模型实例由统一工厂创建）。"""
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_openai import ChatOpenAI
 
+from app.common.llm_errors import LLMProviderError, translate_llm_exception
+from app.common.llm_factory import create_chat_model
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.modules.quiz.llm_output_schemas import QuizOutput
@@ -34,27 +33,20 @@ QUIZ_HUMAN_PROMPT = """请根据用户提供的学习内容生成一组用于小
 {user_input}"""
 
 
-@lru_cache
-def get_chat_model(temperature: float = 0.4) -> ChatOpenAI:
-    settings = get_settings()
-    return ChatOpenAI(
-        model=settings.deepseek_model,
-        base_url=settings.deepseek_base_url,
-        api_key=settings.deepseek_api_key,
-        temperature=temperature,
-        max_tokens=4096,
-    )
-
-
 async def generate_quiz(
     user_input: str,
     question_count: int = 5,
     difficulty: str = "mixed",
 ) -> QuizOutput:
-    """调用 LLM 生成结构化题目；失败时向上抛出原始异常，由 service 统一包装。"""
+    """调用 LLM 生成结构化题目。
+
+    模型实例经 ``create_chat_model`` 工厂按环境默认 provider/model 创建；
+    调用异常经 ``translate_llm_exception`` 归一化为 ``LLMProviderError``（安全文案，
+    细节放 raw_error），由 service 统一包装为业务错误。
+    """
     # 显式指定 function_calling：LangChain 默认的 json_schema 走 OpenAI Structured Outputs API，
     # DeepSeek 不支持；function_calling 走 OpenAI 兼容的工具调用协议
-    structured_llm = get_chat_model(temperature=0.4).with_structured_output(
+    structured_llm = create_chat_model(temperature=0.4).with_structured_output(
         QuizOutput, method="function_calling"
     )
     prompt = ChatPromptTemplate.from_messages(
@@ -64,12 +56,19 @@ async def generate_quiz(
         ]
     )
     chain = prompt | structured_llm
-    result = await chain.ainvoke(
-        {
-            "user_input": user_input,
-            "question_count": question_count,
-            "difficulty": difficulty,
-        }
-    )
+    try:
+        result = await chain.ainvoke(
+            {
+                "user_input": user_input,
+                "question_count": question_count,
+                "difficulty": difficulty,
+            }
+        )
+    except LLMProviderError:
+        raise
+    except Exception as exc:
+        provider = get_settings().default_llm_provider.strip().lower() or "unknown"
+        raise translate_llm_exception(exc, provider=provider) from exc
+
     logger.info("出题 LLM 返回成功：题目数=%s", len(result.questions))
     return result

@@ -12,6 +12,7 @@ from app.common.exceptions import (
     KnowledgeBaseError,
     QuizGenerationError,
 )
+from app.common.llm_errors import LLMProviderError
 from app.core.logging import get_logger
 from app.modules.quiz import repository
 from app.modules.quiz.llm import generate_quiz
@@ -39,6 +40,12 @@ async def handle_quiz_generate(
             question_count=req.question_count,
             difficulty=req.difficulty,
         )
+    except LLMProviderError as exc:
+        # 仅记录安全文案；raw_error 细节由 llm_errors 统一写日志，不透传给前端
+        logger.error(
+            "出题 LLM 调用失败：provider=%s, message=%s", exc.provider, exc.message
+        )
+        raise QuizGenerationError(f"题库生成失败：{exc.message}") from exc
     except Exception as exc:
         logger.error("出题 LLM 调用失败：%s", exc)
         raise QuizGenerationError(f"题库生成失败：{exc}") from exc
