@@ -1,6 +1,6 @@
 """image_generation_logs 表 ORM 模型：AI 配图生成流水（每日次数限制）。
 
-与源 MySQL DDL 一致：本表不定义外键，仅建 (user_id, created_at) 复合索引。
+本表不定义外键，仅建 (user_id, created_at) 复合索引。
 """
 
 from __future__ import annotations
