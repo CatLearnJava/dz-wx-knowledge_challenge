@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from langchain_openai import ChatOpenAI
 
-from app.common.exceptions import LLMConfigError
-from app.common.llm_factory import clear_llm_cache, create_chat_model
 from app.core.config import settings
+from app.llm import LLMConfigError, clear_llm_cache, create_chat_model, resolve_llm_target
+from app.llm import factory as llm_factory
 
 
 @pytest.fixture(autouse=True)
@@ -237,3 +237,112 @@ def test_cache_invalidates_when_retries_change(configured, monkeypatch):
     second = create_chat_model(provider="deepseek")
     assert second is not first
     assert second.max_retries == 0
+
+
+# ---- P0 配置校验补强 ----
+
+
+@pytest.mark.parametrize(
+    "provider,model",
+    [
+        ("deepseek", "qwen-plus"),
+        ("qwen", "deepseek-chat"),
+    ],
+)
+def test_cross_provider_model_rejected(configured, provider, model):
+    with pytest.raises(LLMConfigError, match="不属于模型提供方"):
+        create_chat_model(provider=provider, model=model)
+
+
+def test_default_provider_with_other_provider_model_rejected(configured):
+    # 默认 provider=deepseek，但显式传入 qwen 模型 → 拦截
+    with pytest.raises(LLMConfigError, match="不属于模型提供方"):
+        create_chat_model(model="qwen-plus")
+
+
+def test_default_model_mismatch_default_provider_rejected(configured, monkeypatch):
+    monkeypatch.setattr(settings, "default_model", "qwen-plus")
+    with pytest.raises(LLMConfigError, match="不属于模型提供方"):
+        create_chat_model()
+
+
+def test_whitespace_api_key_rejected(configured, monkeypatch):
+    monkeypatch.setattr(settings, "deepseek_api_key", "   ")
+    with pytest.raises(LLMConfigError, match="缺少 API Key"):
+        create_chat_model(provider="deepseek")
+
+
+def test_whitespace_base_url_rejected(configured, monkeypatch):
+    monkeypatch.setattr(settings, "deepseek_base_url", "   ")
+    with pytest.raises(LLMConfigError, match="缺少 base_url"):
+        create_chat_model(provider="deepseek")
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "ftp://example.com/v1",
+        "not-a-url",
+        "https://api.deepseek.com/chat/completions",
+        "https://api.deepseek.com/v1/chat/completions/",
+    ],
+)
+def test_invalid_base_url_rejected(configured, monkeypatch, bad_url):
+    monkeypatch.setattr(settings, "deepseek_base_url", bad_url)
+    with pytest.raises(LLMConfigError):
+        create_chat_model(provider="deepseek")
+
+
+def test_base_url_is_trimmed(configured, monkeypatch):
+    monkeypatch.setattr(settings, "deepseek_base_url", "  https://api.deepseek.com  ")
+    model = create_chat_model(provider="deepseek")
+    assert model.openai_api_base == "https://api.deepseek.com"
+
+
+@pytest.mark.parametrize("temperature", [-0.1, 2.1, float("nan"), float("inf"), True, "0.4"])
+def test_invalid_temperature_rejected(configured, temperature):
+    with pytest.raises(LLMConfigError, match="temperature"):
+        create_chat_model(provider="deepseek", temperature=temperature)
+
+
+@pytest.mark.parametrize("max_tokens", [0, -1, True, 1.5, "1024"])
+def test_invalid_max_tokens_rejected(configured, max_tokens):
+    with pytest.raises(LLMConfigError, match="max_tokens"):
+        create_chat_model(provider="deepseek", max_tokens=max_tokens)
+
+
+def test_non_dict_extra_rejected(configured):
+    with pytest.raises(LLMConfigError, match="extra 必须为字典"):
+        create_chat_model(provider="deepseek", extra=["not", "dict"])
+
+
+# ---- 解析目标 / 缓存生命周期 ----
+
+
+def test_resolve_llm_target_defaults_and_explicit(configured, monkeypatch):
+    assert resolve_llm_target() == ("deepseek", "deepseek-chat")
+    assert resolve_llm_target(provider="qwen") == ("qwen", "qwen-plus")
+    with pytest.raises(LLMConfigError, match="不属于模型提供方"):
+        resolve_llm_target(provider="qwen", model="deepseek-chat")
+
+
+def test_cache_key_does_not_contain_plaintext_api_key(configured):
+    create_chat_model(provider="deepseek")
+    keys_text = repr(list(llm_factory._model_cache.keys()))
+    assert "fake-deepseek-key" not in keys_text
+
+
+def test_cache_disabled_when_ttl_zero(configured, monkeypatch):
+    monkeypatch.setattr(settings, "llm_cache_ttl_seconds", 0)
+    first = create_chat_model(provider="deepseek")
+    second = create_chat_model(provider="deepseek")
+    assert first is not second
+    assert llm_factory._model_cache == {}
+
+
+def test_cache_bounded_to_max_size(configured):
+    for index in range(70):
+        create_chat_model(
+            provider="deepseek", extra={"extra_body": {"tag": index}}
+        )
+    assert len(llm_factory._model_cache) <= 64

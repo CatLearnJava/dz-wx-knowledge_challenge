@@ -44,10 +44,12 @@ from enum import Enum
 from typing import Optional, Union
 
 from app.core.config import settings
+from app.core.request_context import get_trace_id, get_user_id
 
 __all__ = [
     "Color",
     "LEVEL_COLORS",
+    "RequestContextFilter",
     "PlainLogFormatter",
     "ColoredFormatter",
     "setup_logging",
@@ -62,12 +64,14 @@ _LOCATION_WIDTH = 26
 
 ## 无色（文件/管道）场景使用的纯文本格式：级别固定 8 字符宽度，来源列由 Formatter 定宽
 _PLAIN_FORMAT = (
-    "%(asctime)s | %(levelname)-8s | %(location)s | %(name)s | %(message)s"
+    "%(asctime)s | %(levelname)-8s | trace_id=%(trace_id)s | user_id=%(user_id)s"
+    " | %(location)s | %(name)s | %(message)s"
 )
 
 ## 彩色场景：levelname 已在 Formatter 内"补齐宽度 + 包裹颜色"，格式串不再设宽度
 _COLORED_FORMAT = (
-    "%(asctime)s | %(levelname)s | %(location)s | %(name)s | %(message)s"
+    "%(asctime)s | %(levelname)s | trace_id=%(trace_id)s | user_id=%(user_id)s"
+    " | %(location)s | %(name)s | %(message)s"
 )
 
 ## 幂等标记：避免重复调用 setup_logging 时给同一个 logger 挂多个 handler 导致重复打印
@@ -124,6 +128,15 @@ FILENAME_COLOR: Color = Color.BRIGHT_CYAN
 def _build_location(record: logging.LogRecord) -> str:
     """构造定宽的"文件名:行号"来源列（按明文宽度右侧补空格）。"""
     return f"{record.filename}:{record.lineno}".ljust(_LOCATION_WIDTH)
+
+
+class RequestContextFilter(logging.Filter):
+    """给每条日志注入当前请求上下文的 trace_id / user_id。"""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.trace_id = get_trace_id()
+        record.user_id = get_user_id()
+        return True
 
 
 class PlainLogFormatter(logging.Formatter):
@@ -215,6 +228,7 @@ def setup_logging(level: Optional[Union[int, str]] = None) -> logging.Logger:
 
     handler = logging.StreamHandler(sys.stderr)
     handler.setLevel(logging.NOTSET)  # 级别过滤统一由 app logger 负责
+    handler.addFilter(RequestContextFilter())
 
     if _color_enabled(sys.stderr):
         handler.setFormatter(ColoredFormatter(fmt=_COLORED_FORMAT, datefmt=_DATE_FORMAT))
