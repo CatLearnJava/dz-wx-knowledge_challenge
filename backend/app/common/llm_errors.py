@@ -61,8 +61,12 @@ def _raw_text(exc: Exception) -> str:
 def translate_llm_exception(exc: Exception, *, provider: str) -> LLMProviderError:
     """把 LangChain / OpenAI / httpx 异常归一化为 LLMProviderError。
 
-    返回异常 ``message`` 为安全通用文案；``raw_error`` 仅放排查细节。
+    已经是 LLMProviderError 的直接透传；返回异常 ``message`` 为安全通用文案，
+    ``raw_error`` 仅放排查细节。
     """
+    if isinstance(exc, LLMProviderError):
+        return exc
+
     raw = _raw_text(exc)
 
     if isinstance(exc, (APITimeoutError, httpx.TimeoutException)):
