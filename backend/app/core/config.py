@@ -30,6 +30,19 @@ class Settings(BaseSettings):
     default_model: str = Field(default="deepseek-chat")
     supported_models: str = Field(default="deepseek-chat")
 
+    # DeepSeek LLM（出题同步链路）
+    deepseek_api_key: str = Field(default="")
+    deepseek_base_url: str = Field(default="https://api.deepseek.com")
+    deepseek_model: str = Field(default="deepseek-chat")
+
+    # 可选登录态 JWT 解析密钥（与源项目同算法 HS256）
+    jwt_secret: str = Field(default="change-me-in-production")
+
+    # 内容安全过滤词表：逗号分隔，默认沿用源项目 11 个关键词
+    blocked_keywords: str = Field(
+        default="暴力,色情,赌博,毒品,自杀,恐怖,炸弹,爆炸,入侵,黑客攻击,武器"
+    )
+
     # 应用侧数据库唯一契约：SQLAlchemy 2.x 异步引擎 URL（+asyncpg 驱动）。
     # 默认值仅用于本机开发，与 docker-compose.yml 提供的开发库一致；
     # 生产环境必须通过环境变量 DATABASE_URL 注入，不要在代码或镜像中携带真实密码。

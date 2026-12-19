@@ -8,6 +8,8 @@
 from fastapi import APIRouter
 
 from app.api.v1.routes.health import router as health_router
+from app.modules.quiz.router import router as quiz_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
+api_router.include_router(quiz_router)
