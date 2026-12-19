@@ -1,7 +1,5 @@
 """用户数据访问层（SQLAlchemy 2.1 全异步版）。
 
-与源 yu-ai-learn 项目 app/repositories/user_repository.py 的分工差异：
-- 函数名、入参（除新增的 session 首参外）保持不变；
 - 查询/创建函数直接返回 User ORM 实体（查无返回 None），不再手工拼 dict；
   对外 JSON 字段的裁剪、校验与序列化由 service 层的 Pydantic 模型承担
   （例如 LoginResponse 中的 UserBrief 只暴露 id/nickname/avatar_url/total_xp）；
