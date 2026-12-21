@@ -42,6 +42,7 @@ _ALL_TABLES = (
     "reports",
     "answer_records",
     "quiz_sessions",
+    "admin_users",
     "users",
 )
 

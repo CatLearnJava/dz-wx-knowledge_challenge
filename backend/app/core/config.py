@@ -51,8 +51,12 @@ class Settings(BaseSettings):
     # 模型实例缓存 TTL（秒）；设为 0 关闭缓存
     llm_cache_ttl_seconds: float = Field(default=3600.0, ge=0)
 
-    # 可选登录态 JWT 解析密钥（与源项目同算法 HS256）
+    # JWT 签发/解析密钥（与源项目同算法 HS256；生产环境必须替换为强随机值）
     jwt_secret: str = Field(default="change-me-in-production")
+    # JWT 有效期（分钟）
+    jwt_expire_minutes: int = Field(default=1440, gt=0)
+    # 开发环境 mock 登录开关（生产环境即使为 true 也强制关闭）
+    mock_login_enabled: bool = Field(default=False)
 
     # 内容安全过滤词表：逗号分隔，默认沿用源项目 11 个关键词
     blocked_keywords: str = Field(

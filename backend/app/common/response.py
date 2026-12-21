@@ -1,21 +1,27 @@
 """通用响应包装模型"""
 
-from typing import Any, Optional
+from __future__ import annotations
+
+from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
 
+T = TypeVar("T")
 
-class ApiResponse(BaseModel):
+
+class ApiResponse(BaseModel, Generic[T]):
     code: int = 0
     message: str = "ok"
-    data: Optional[Any] = None
+    data: T | None = None
 
     @classmethod
-    def success(cls, data: Any = None, message: str = "ok") -> "ApiResponse":
+    def success(
+        cls, data: T | None = None, message: str = "ok"
+    ) -> "ApiResponse[T]":
         return cls(code=0, message=message, data=data)
 
     @classmethod
-    def error(cls, code: int, message: str) -> "ApiResponse":
+    def error(cls, code: int, message: str) -> "ApiResponse[T]":
         return cls(code=code, message=message, data=None)
 
 
@@ -24,5 +30,5 @@ class ErrorResponse(BaseModel):
 
     code: int
     message: str
-    data: Optional[Any] = None
-    trace_id: Optional[str] = None
+    data: Any | None = None
+    trace_id: str | None = None

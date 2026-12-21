@@ -26,6 +26,11 @@ async def find_user_by_openid(session: AsyncSession, openid: str) -> Optional[Us
     return result.scalar_one_or_none()
 
 
+async def find_user_by_username(session: AsyncSession, username: str) -> Optional[User]:
+    result = await session.execute(select(User).where(User.username == username))
+    return result.scalar_one_or_none()
+
+
 async def create_user(session: AsyncSession, openid: str) -> User:
     user = User(openid=openid)
     session.add(user)

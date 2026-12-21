@@ -20,7 +20,14 @@ from app.db.session import get_db
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health")
+@router.get(
+    "/health",
+    summary="健康检查",
+    description=(
+        "检查服务与 PostgreSQL 连通性。\n\n"
+        "成功时直接返回裸 JSON `{\"status\": \"ok\"}`，不使用 `{code, message, data}` 统一包装。"
+    ),
+)
 async def health_check(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict[str, str]:

@@ -49,6 +49,14 @@ class AuthenticationError(AppError):
     default_message = "未登录或登录已过期"
 
 
+class PermissionDeniedError(AppError):
+    """权限不足：403 / 4030。"""
+
+    status_code = 403
+    code = int(ErrorCode.FORBIDDEN)
+    default_message = "无权限访问"
+
+
 class ContentFilterError(AppError):
     """内容过滤异常：400 / 4000。"""
 
@@ -77,6 +85,7 @@ __all__ = [
     "ErrorCode",
     "AppError",
     "AuthenticationError",
+    "PermissionDeniedError",
     "ContentFilterError",
     "KnowledgeBaseError",
     "QuizGenerationError",

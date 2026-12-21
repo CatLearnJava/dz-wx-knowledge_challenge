@@ -5,6 +5,7 @@
 """
 
 from app.db.base import Base
+from app.db.models.admin import AdminUser
 from app.db.models.image import ImageGenerationLog
 from app.db.models.knowledge import KbDocument
 from app.db.models.quiz import AnswerRecord, QuizSession, Report
@@ -14,6 +15,7 @@ from app.db.models.user import User
 __all__ = [
     "Base",
     "User",
+    "AdminUser",
     "QuizSession",
     "AnswerRecord",
     "Report",

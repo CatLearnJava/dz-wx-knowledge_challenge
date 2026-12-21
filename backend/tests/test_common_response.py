@@ -47,3 +47,11 @@ def test_extra_fields_ignored():
 def test_code_type_validated():
     with pytest.raises(ValidationError):
         ApiResponse(code="not-an-int")
+
+
+def test_generic_data_validated_and_serialized():
+    resp = ApiResponse[dict[str, int]].success(data={"count": 1})
+    assert resp.model_dump() == {"code": 0, "message": "ok", "data": {"count": 1}}
+
+    with pytest.raises(ValidationError):
+        ApiResponse[dict[str, int]](data={"count": "not-an-int"})

@@ -1,4 +1,4 @@
-"""ORM 模型 metadata 烟测：不需要数据库，锁定 7 表/关键类型/约束/索引映射。"""
+"""ORM 模型 metadata 烟测：不需要数据库，锁定 8 表/关键类型/约束/索引映射。"""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from app.db.base import Base
 
 EXPECTED_TABLES = {
     "users",
+    "admin_users",
     "quiz_sessions",
     "answer_records",
     "reports",
@@ -19,7 +20,7 @@ EXPECTED_TABLES = {
 }
 
 
-def test_all_seven_tables_registered() -> None:
+def test_all_eight_tables_registered() -> None:
     assert set(Base.metadata.tables.keys()) == EXPECTED_TABLES
 
 
@@ -30,7 +31,23 @@ def test_users_key_mapping() -> None:
     assert users.c.openid.type.length == 64
     assert users.c.nickname.type.length == 100
     assert isinstance(users.c.total_xp.type, Integer)
-    assert "uk_users_openid" in {c.name for c in users.constraints}
+    constraint_names = {c.name for c in users.constraints}
+    assert "uk_users_openid" in constraint_names
+    assert "uk_users_username" in constraint_names
+    assert users.c.username.nullable is True
+    assert users.c.password_hash.nullable is True
+    assert users.c.is_active.nullable is False
+
+
+def test_admin_users_key_mapping() -> None:
+    admin_users = Base.metadata.tables["admin_users"]
+    assert isinstance(admin_users.c.id.type, BigInteger)
+    assert admin_users.c.username.type.length == 64
+    assert admin_users.c.password_hash.type.length == 255
+    assert admin_users.c.username.nullable is False
+    assert admin_users.c.password_hash.nullable is False
+    assert admin_users.c.is_active.nullable is False
+    assert "uk_admin_users_username" in {c.name for c in admin_users.constraints}
 
 
 def test_jsonb_columns_mapped() -> None:
