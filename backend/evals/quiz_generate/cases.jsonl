@@ -1,0 +1,6 @@
+{"case_id": "python_functions_easy", "user_input": "Python 函数定义、参数传递、返回值与局部变量作用域", "question_count": 5, "difficulty": "easy"}
+{"case_id": "http_basics_medium", "user_input": "HTTP 请求方法、常见状态码、请求头与浏览器缓存机制", "question_count": 5, "difficulty": "medium"}
+{"case_id": "sql_join_hard", "user_input": "SQL 多表连接、子查询、索引与执行计划基础", "question_count": 6, "difficulty": "hard"}
+{"case_id": "ml_basics_mixed", "user_input": "监督学习、损失函数、过拟合与交叉验证", "question_count": 5, "difficulty": "mixed"}
+{"case_id": "redis_persistence_short", "user_input": "Redis 持久化", "question_count": 3, "difficulty": "easy"}
+{"case_id": "git_branch_mixed", "user_input": "Git 分支管理、merge 与 rebase 的区别以及冲突处理", "question_count": 5, "difficulty": "mixed"}

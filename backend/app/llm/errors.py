@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
 import httpx
 from langchain_core.exceptions import OutputParserException
@@ -17,6 +18,9 @@ from pydantic import ValidationError
 
 from app.common.exceptions import AppError, ErrorCode
 from app.core.logging import get_logger
+
+if TYPE_CHECKING:
+    from app.llm.meta import LLMCallMeta
 
 logger = get_logger(__name__)
 
@@ -46,6 +50,8 @@ class LLMProviderError(Exception):
         raw_error: str | None = None,
         request_id: str | None = None,
         retryable: bool = False,
+        call_meta: "LLMCallMeta | None" = None,
+        raw_response: str | None = None,
     ) -> None:
         self.message = message if message is not None else self.default_message
         self.provider = provider
@@ -54,6 +60,10 @@ class LLMProviderError(Exception):
         self.raw_error = raw_error
         self.request_id = request_id
         self.retryable = retryable
+        # 何时使用：调用失败时由 run_llm_call 尽力附加，供离线评测保留失败现场。
+        # call_meta 记录耗时/usage/request_id；raw_response 仅用于显式调试抓取，不进入普通日志。
+        self.call_meta = call_meta
+        self.raw_response = raw_response
         super().__init__(self.message)
 
 
