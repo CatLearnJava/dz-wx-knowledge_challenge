@@ -8,8 +8,18 @@
 from fastapi import APIRouter
 
 from app.api.v1.routes.health import router as health_router
+from app.modules.admin.router import router as admin_router
+from app.modules.auth.router import (
+    admin_auth_router,
+    router as auth_router,
+)
 from app.modules.quiz.router import router as quiz_router
+from app.modules.user.router import router as user_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(quiz_router)
+api_router.include_router(auth_router)
+api_router.include_router(admin_auth_router)
+api_router.include_router(user_router)
+api_router.include_router(admin_router)
