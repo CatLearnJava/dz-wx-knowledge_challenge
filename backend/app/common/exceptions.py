@@ -57,6 +57,14 @@ class PermissionDeniedError(AppError):
     default_message = "无权限访问"
 
 
+class NotFoundError(AppError):
+    """资源不存在：404 / 4040。"""
+
+    status_code = 404
+    code = int(ErrorCode.NOT_FOUND)
+    default_message = "资源不存在"
+
+
 class ContentFilterError(AppError):
     """内容过滤异常：400 / 4000。"""
 
@@ -86,6 +94,7 @@ __all__ = [
     "AppError",
     "AuthenticationError",
     "PermissionDeniedError",
+    "NotFoundError",
     "ContentFilterError",
     "KnowledgeBaseError",
     "QuizGenerationError",

@@ -237,6 +237,9 @@ project.private.config.json
 # 后端运行时数据(上传文件、本地向量/数据库文件)
 backend/data/
 
+# 本地评测/运行报告产物(含失败原始响应调试文件,不提交)
+backend/reports/
+
 # 微信云托管环境变量导入文件(含真实密钥,切勿提交)
 wxcloudrun*.env.json
 

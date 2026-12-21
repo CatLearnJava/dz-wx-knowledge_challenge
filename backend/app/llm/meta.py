@@ -29,6 +29,9 @@ class LLMCallMeta(BaseModel):
     latency_ms: float = Field(description="调用耗时（毫秒）")
     temperature: float | None = Field(default=None, description="调用 temperature")
     max_tokens: int | None = Field(default=None, description="调用 max_tokens")
+    prompt_id: str | None = Field(default=None, description="使用的 Prompt ID")
+    prompt_version: str | None = Field(default=None, description="使用的 Prompt 版本")
+    scenario: str | None = Field(default=None, description="Prompt 业务场景")
     finish_reason: str | None = Field(default=None, description="结束原因")
     request_id: str | None = Field(default=None, description="上游请求 ID")
     usage: LLMUsage | None = Field(default=None, description="token 用量")
@@ -159,6 +162,9 @@ def build_call_meta(
     latency_ms: float,
     temperature: float | None = None,
     max_tokens: int | None = None,
+    prompt_id: str | None = None,
+    prompt_version: str | None = None,
+    scenario: str | None = None,
     message: Any = None,
     finish_reason: str | None = None,
     request_id: str | None = None,
@@ -170,6 +176,9 @@ def build_call_meta(
         latency_ms=round(latency_ms, 2),
         temperature=temperature,
         max_tokens=max_tokens,
+        prompt_id=prompt_id,
+        prompt_version=prompt_version,
+        scenario=scenario,
         finish_reason=finish_reason
         if finish_reason is not None
         else extract_finish_reason(message),

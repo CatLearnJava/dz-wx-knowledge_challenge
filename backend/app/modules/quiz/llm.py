@@ -1,34 +1,77 @@
-"""出题 LLM 调用：prompt 与结构化输出（模型实例由统一模型工厂创建）。"""
-
-from langchain_core.prompts import ChatPromptTemplate
+"""出题 LLM 调用：经 Prompt 注册表渲染模板并做结构化输出（模型实例由统一模型工厂创建）。"""
 
 from app.core.logging import get_logger
-from app.llm import create_chat_model, resolve_llm_target, run_llm_call
+from app.llm import LLMCallMeta, create_chat_model, resolve_llm_target, run_llm_call
 from app.modules.quiz.llm_output_schemas import QuizOutput
+from app.prompts.renderer import render_prompt
+from app.prompts.service import prompt_service
 
 logger = get_logger(__name__)
 
-QUIZ_SYSTEM_PROMPT = (
-    "你是一名专业的 AI 学习教练。请根据用户提供的学习内容设计闯关答题题目，"
-    "必须通过提供的工具返回结构化结果，严格遵循工具定义的字段要求，"
-    "不要输出任何与工具调用无关的内容。"
-)
 
-QUIZ_HUMAN_PROMPT = """请根据用户提供的学习内容生成一组用于小程序闯关答题的题目。
+async def generate_quiz_with_meta(
+    user_input: str,
+    question_count: int = 5,
+    difficulty: str = "mixed",
+    *,
+    prompt_version: str | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+    temperature: float = 0.4,
+) -> tuple[QuizOutput, LLMCallMeta]:
+    """调用 LLM 生成结构化题目，并返回本次调用元数据。
 
-要求：
-1. 题目总数为 {question_count} 题。
-2. 题型包含：单选题(single)、多选题(multiple)、判断题(judge)，比例大致为 3:1:1。
-3. 每道题必须包含：题目编号(id)、题型(type)、题干(stem)、选项(options)、正确答案(answer)、详细讲解(explanation)、知识点标签(knowledge_point)、难度(difficulty)。
-4. 讲解必须适合初学者阅读，避免过度学术化。
-5. 如果用户输入内容过短，可以基于常识进行合理补充，但不要偏离主题。
-6. 难度要求：{difficulty}。
-7. 判断题选项固定为 A 正确、B 错误。
-8. 多选题的正确答案至少 2 个。
-9. difficulty 只能取值 easy、medium、hard。
+    何时调用：
+    - 业务出题（``generate_quiz``）内部调用，只取 ``QuizOutput``；
+    - Prompt 离线评测脚本调用（T06 评测器），需要显式指定 ``prompt_version``、
+      ``provider``、``model``、``temperature`` 以固定模型条件并收集耗时/token 指标。
 
-用户学习内容如下：
-{user_input}"""
+    Prompt 由 ``prompt_service`` 按指定版本或当前生效版本渲染为 LangChain 消息；
+    模型实例经 ``create_chat_model`` 工厂创建；``run_llm_call`` 负责耗时、
+    异常归一化（``LLMProviderError``，安全文案 + raw_error）与调用元数据日志；
+    解析失败由 service 统一包装为业务错误。
+    """
+    # 显式传入 provider/model 时（评测固定模型）不读取环境默认值；
+    # 业务调用未传时仍走 resolve_llm_target 的默认解析逻辑。
+    if provider is None or model is None:
+        default_provider, default_model = resolve_llm_target()
+        provider = provider or default_provider
+        model = model or default_model
+
+    # 何时调用：真正调用 LLM 之前，按指定版本（评测）或当前生效版本（业务）
+    # 获取并渲染 Prompt；切换版本只需改注册表的生效版本配置或评测传参。
+    prompt = prompt_service.get_prompt("quiz_generate", version=prompt_version)
+    messages = render_prompt(
+        prompt=prompt,
+        variables={
+            "user_input": user_input,
+            "question_count": question_count,
+            "difficulty": difficulty,
+        },
+    )
+    # 显式指定 function_calling：LangChain 默认的 json_schema 走 OpenAI Structured Outputs API，
+    # DeepSeek 不支持；function_calling 走 OpenAI 兼容的工具调用协议。
+    # include_raw=True 保留原始响应，便于提取 usage/finish_reason 并区分解析失败。
+    structured_llm = create_chat_model(
+        provider=provider, model=model, temperature=temperature
+    ).with_structured_output(
+        QuizOutput, method="function_calling", include_raw=True
+    )
+    call_result = await run_llm_call(
+        provider=provider,
+        model=model,
+        call=lambda: structured_llm.ainvoke(messages),
+        temperature=temperature,
+        logger=logger,
+        operation="quiz_generate",
+        prompt_id=prompt.prompt_id,
+        prompt_version=prompt.version,
+        scenario=prompt.scenario.value,
+    )
+    result: QuizOutput = call_result.data
+
+    logger.info("出题 LLM 返回成功：题目数=%s", len(result.questions))
+    return result, call_result.meta
 
 
 async def generate_quiz(
@@ -38,41 +81,12 @@ async def generate_quiz(
 ) -> QuizOutput:
     """调用 LLM 生成结构化题目。
 
-    模型实例经 ``create_chat_model`` 工厂创建；``run_llm_call`` 负责耗时、
-    异常归一化（``LLMProviderError``，安全文案 + raw_error）与调用元数据日志；
-    解析失败由 service 统一包装为业务错误。
+    何时调用：同步出题接口的 service 层在内容过滤与参数校验通过后调用；
+    使用当前生效的 Prompt 版本与默认模型配置，不暴露版本参数给 HTTP 契约。
     """
-    provider, model = resolve_llm_target()
-    # 显式指定 function_calling：LangChain 默认的 json_schema 走 OpenAI Structured Outputs API，
-    # DeepSeek 不支持；function_calling 走 OpenAI 兼容的工具调用协议。
-    # include_raw=True 保留原始响应，便于提取 usage/finish_reason 并区分解析失败。
-    structured_llm = create_chat_model(
-        provider=provider, model=model, temperature=0.4
-    ).with_structured_output(
-        QuizOutput, method="function_calling", include_raw=True
+    result, _ = await generate_quiz_with_meta(
+        user_input=user_input,
+        question_count=question_count,
+        difficulty=difficulty,
     )
-    prompt = ChatPromptTemplate.from_messages(
-        [
-            ("system", QUIZ_SYSTEM_PROMPT),
-            ("human", QUIZ_HUMAN_PROMPT),
-        ]
-    )
-    chain = prompt | structured_llm
-    call_result = await run_llm_call(
-        provider=provider,
-        model=model,
-        call=lambda: chain.ainvoke(
-            {
-                "user_input": user_input,
-                "question_count": question_count,
-                "difficulty": difficulty,
-            }
-        ),
-        temperature=0.4,
-        logger=logger,
-        operation="quiz_generate",
-    )
-    result: QuizOutput = call_result.data
-
-    logger.info("出题 LLM 返回成功：题目数=%s", len(result.questions))
     return result
