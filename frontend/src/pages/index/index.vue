@@ -119,7 +119,7 @@ async function handleGenerate() {
       </view>
     </view>
 
-    <text class="tip-text">生成后可逐题作答并查看解析，报告功能将在下一阶段接入</text>
+    <text class="tip-text">生成后可逐题作答并查看解析，完成后可生成 AI 复盘报告</text>
   </view>
 </template>
 

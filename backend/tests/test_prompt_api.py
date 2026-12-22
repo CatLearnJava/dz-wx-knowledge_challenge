@@ -77,7 +77,20 @@ async def test_prompt_list_returns_summaries(client, db_session):
             "version": "v1",
             "description": "根据用户输入学习内容生成闯关答题题目（迁移自 T02 内联 Prompt）。",
             "required_variables": ["user_input", "question_count", "difficulty"],
-        }
+        },
+        {
+            "prompt_id": "report_generate",
+            "name": "学习复盘报告 Prompt",
+            "scenario": "report_generate",
+            "version": "v1",
+            "description": "根据闯关答题记录与得分统计生成结构化复盘报告。",
+            "required_variables": [
+                "topic",
+                "quiz_json",
+                "answer_records",
+                "score_summary",
+            ],
+        },
     ]
     assert "messages" not in response.text
 
