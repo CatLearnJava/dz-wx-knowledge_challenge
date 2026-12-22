@@ -20,7 +20,7 @@ REPORT_GENERATE_PROMPT_V1 = PromptTemplate(
     name="学习复盘报告 Prompt",
     scenario=PromptScenario.REPORT_GENERATE,
     version="v1",
-    description="根据闯关答题记录与得分统计生成结构化复盘报告（迁移自源项目 report_prompt）。",
+    description="根据闯关答题记录与得分统计生成结构化复盘报告。",
     required_variables=["topic", "quiz_json", "answer_records", "score_summary"],
     messages=[
         PromptMessageTemplate(

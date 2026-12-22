@@ -83,7 +83,7 @@ async def test_prompt_list_returns_summaries(client, db_session):
             "name": "学习复盘报告 Prompt",
             "scenario": "report_generate",
             "version": "v1",
-            "description": "根据闯关答题记录与得分统计生成结构化复盘报告（迁移自源项目 report_prompt）。",
+            "description": "根据闯关答题记录与得分统计生成结构化复盘报告。",
             "required_variables": [
                 "topic",
                 "quiz_json",
