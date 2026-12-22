@@ -13,11 +13,13 @@ import time
 import uuid
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.responses import Response
 
 from app.common.exceptions import ErrorCode
 from app.common.response import ErrorResponse
+from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.request_context import (
     get_trace_id,
@@ -92,4 +94,26 @@ def register_middleware(app: FastAPI) -> None:
             reset_trace_id(trace_token)
 
 
-__all__ = ["register_middleware"]
+def register_cors(app: FastAPI) -> None:
+    """注册 CORS 中间件，处理浏览器 H5 联调与预检请求。
+
+    何时调用：应用启动装配阶段（app.main）调用一次，且放在 trace 中间件之后注册，
+    使其位于最外层，异常响应与预检请求也能带上 CORS 响应头。
+    """
+    origins = [
+        origin.strip()
+        for origin in settings.cors_allow_origins.split(",")
+        if origin.strip()
+    ]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins or ["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["x-trace-id", "x-process-time-ms"],
+        max_age=600,
+    )
+
+
+__all__ = ["register_middleware", "register_cors"]

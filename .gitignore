@@ -245,6 +245,7 @@ wxcloudrun*.env.json
 
 # 本地环境与密钥补充(.env 已在上方忽略)
 .env.local
+.env.development
 *.local
 
 # IDE / 操作系统
