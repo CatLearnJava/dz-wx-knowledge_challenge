@@ -1,0 +1,20 @@
+{
+    "name" : "AI 闯关学习",
+    "appid" : "__UNI__14E260F",
+    "description" : "AI 闯关学习小程序",
+    "versionName" : "0.1.0",
+    "versionCode" : "1",
+    "transformPx" : false,
+    "mp-weixin" : {
+        "appid" : "wx3d294e2a15b639c8",
+        "setting" : {
+            "urlCheck" : false
+        },
+        "usingComponents" : true
+    },
+    "h5" : {
+        "title" : "AI 闯关学习"
+    },
+    "vueVersion" : "3",
+    "locale" : "zh-Hans"
+}
