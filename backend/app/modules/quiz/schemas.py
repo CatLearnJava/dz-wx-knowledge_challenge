@@ -24,6 +24,15 @@ class Question(BaseModel):
     )
 
 
+class AnswerRecord(BaseModel):
+    """单题答题记录（闯关页本地判分后上报给报告接口）。"""
+
+    question_id: str = Field(description="题目编号")
+    selected_answers: list[str] = Field(description="用户选择的选项 key 列表")
+    is_correct: bool = Field(description="是否答对")
+    duration_ms: int = Field(ge=0, description="作答耗时（毫秒）")
+
+
 class QuizGenerateRequest(BaseModel):
     user_input: str = Field(
         min_length=1,

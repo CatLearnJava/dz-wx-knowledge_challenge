@@ -15,11 +15,13 @@ from app.modules.auth.router import (
 )
 from app.modules.prompt.router import router as prompt_router
 from app.modules.quiz.router import router as quiz_router
+from app.modules.report.router import router as report_router
 from app.modules.user.router import router as user_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(quiz_router)
+api_router.include_router(report_router)
 api_router.include_router(auth_router)
 api_router.include_router(admin_auth_router)
 api_router.include_router(user_router)

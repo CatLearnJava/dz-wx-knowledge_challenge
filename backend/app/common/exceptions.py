@@ -26,6 +26,7 @@ class ErrorCode(IntEnum):
     QUIZ_GENERATION_FAILED = 5001
     LLM_CALL_FAILED = 5002
     LLM_CONFIG_ERROR = 5003
+    REPORT_GENERATION_FAILED = 5004
 
 
 class AppError(Exception):
@@ -89,6 +90,14 @@ class QuizGenerationError(AppError):
     default_message = "题库生成失败，请稍后重试"
 
 
+class ReportGenerationError(AppError):
+    """报告生成失败：500 / 5004。"""
+
+    status_code = 500
+    code = int(ErrorCode.REPORT_GENERATION_FAILED)
+    default_message = "报告生成失败，请稍后重试"
+
+
 __all__ = [
     "ErrorCode",
     "AppError",
@@ -98,4 +107,5 @@ __all__ = [
     "ContentFilterError",
     "KnowledgeBaseError",
     "QuizGenerationError",
+    "ReportGenerationError",
 ]

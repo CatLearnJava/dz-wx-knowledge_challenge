@@ -220,7 +220,10 @@ def test_registry_find_by_scenario():
 def test_prompt_service_lists_and_renders():
     service = PromptService(prompt_registry)
 
-    assert [prompt.prompt_id for prompt in service.list_prompts()] == ["quiz_generate"]
+    assert [prompt.prompt_id for prompt in service.list_prompts()] == [
+        "quiz_generate",
+        "report_generate",
+    ]
 
     messages = service.render_by_scenario(
         PromptScenario.QUIZ_GENERATE,
