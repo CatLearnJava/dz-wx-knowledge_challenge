@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     app_version: str = Field(default="0.1.0")
     api_v1_prefix: str = Field(default="/api/v1")
     debug: bool = Field(default=True)
+    # 代码入口（python -m app.main）监听的地址与端口；0.0.0.0 便于局域网真机访问，
+    # 正式部署放在 Nginx 后面时应改为 127.0.0.1
+    app_host: str = Field(default="0.0.0.0")
+    app_port: int = Field(default=8000, ge=1, le=65535)
+    # CORS 允许来源（逗号分隔）；默认 * 允许任意来源（Bearer token 鉴权不使用 Cookie，
+    # 因此关闭 credentials）；生产环境应通过环境变量改为明确的域名白名单
+    cors_allow_origins: str = Field(default="*")
 
     app_api_key: str = Field(default="dev-api-key-123")
 

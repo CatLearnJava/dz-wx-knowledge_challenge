@@ -6,7 +6,7 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.exception_handlers import register_exception_handlers
 from app.core.logging import get_logger, setup_logging
-from app.core.middleware import register_middleware
+from app.core.middleware import register_cors, register_middleware
 from app.db.session import close_db
 
 ## 尽早初始化统一日志（幂等），之后本模块使用 get_logger(__name__) 输出日志
@@ -37,8 +37,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-## 先注册链路中间件，再注册统一异常处理器
+## 先注册链路中间件，再注册 CORS（置于最外层）与统一异常处理器
 register_middleware(app)
+register_cors(app)
 register_exception_handlers(app)
 
 
@@ -49,3 +50,20 @@ async def root():
 
 # 业务路由统一带 /api/v1 前缀；health 契约为 GET /api/v1/health -> 裸 {"status": "ok"}
 app.include_router(api_router, prefix=settings.api_v1_prefix)
+
+
+def run_server() -> None:
+    """何时调用：仅通过 ``python -m app.main`` 直接启动服务时调用。"""
+    import uvicorn
+
+    # 使用导入字符串以支持 reload；监听地址/端口从配置读取（APP_HOST/APP_PORT）
+    uvicorn.run(
+        "app.main:app",
+        host=settings.app_host,
+        port=settings.app_port,
+        reload=settings.debug,
+    )
+
+
+if __name__ == "__main__":
+    run_server()
