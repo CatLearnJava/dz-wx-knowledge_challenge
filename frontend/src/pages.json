@@ -11,6 +11,12 @@
       "style": {
         "navigationBarTitleText": "闯关答题"
       }
+    },
+    {
+      "path": "pages/report/index",
+      "style": {
+        "navigationBarTitleText": "复盘报告"
+      }
     }
   ],
   "globalStyle": {

@@ -138,6 +138,10 @@ function handleBackHome() {
   uni.reLaunch({ url: '/pages/index/index' })
 }
 
+function handleGoReport() {
+  uni.navigateTo({ url: '/pages/report/index' })
+}
+
 function getOptionClass(key: string): string {
   if (!submitted.value || !currentQuestion.value) {
     return selectedAnswers.value.includes(key) ? 'selected' : ''
@@ -165,9 +169,12 @@ function getOptionClass(key: string): string {
       <text class="finish-title">闯关完成</text>
       <text class="finish-score">答对 {{ correctCount }} / {{ totalQuestions }} 题</text>
       <text class="finish-desc">
-        本次共记录 {{ completedAnswerRecords.length }} 条答题数据，已写入本地存储 currentAnswerRecords（可在开发者工具 Application → Local Storage 查看），报告生成将在下一阶段接入。
+        本次共记录 {{ completedAnswerRecords.length }} 条答题数据，已保存到本地；可生成 AI 复盘报告查看成绩、薄弱知识点与学习建议。
       </text>
-      <view class="btn-primary finish-btn" @click="handleBackHome">
+      <view class="btn-primary finish-btn" @click="handleGoReport">
+        <text>生成复盘报告</text>
+      </view>
+      <view class="btn-secondary finish-btn" @click="handleBackHome">
         <text>返回首页</text>
       </view>
     </view>
@@ -472,6 +479,10 @@ function getOptionClass(key: string): string {
 .empty-btn,
 .finish-btn {
   width: 360rpx;
+}
+
+.finish-card .btn-secondary.finish-btn {
+  margin-top: 20rpx;
 }
 
 .finish-title {
