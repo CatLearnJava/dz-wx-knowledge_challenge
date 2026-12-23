@@ -42,6 +42,8 @@ function handleTabClick(tab: { key: TabKey; url: string }, active: TabKey) {
   right: 0;
   bottom: 0;
   z-index: 99;
+  width: 100%;
+  box-sizing: border-box;
   background-color: var(--color-tabbar-bg);
   border-top: 2rpx solid var(--color-tabbar-border);
   padding-bottom: constant(safe-area-inset-bottom);
@@ -53,6 +55,7 @@ function handleTabClick(tab: { key: TabKey; url: string }, active: TabKey) {
   display: flex;
   align-items: center;
   justify-content: space-around;
+  width: 100%;
   height: 112rpx;
 }
 
