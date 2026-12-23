@@ -7,7 +7,8 @@ import {
   generateQuiz,
   type Difficulty,
 } from '../../services/modules/quiz'
-import { getHistoryList, type LocalHistoryItem } from '../../utils/quiz-history'
+import { getHistoryList } from '../../utils/quiz-history'
+import { getQuizHistory } from '../../services/modules/history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserInfo } from '../../composables/useUserInfo'
 import {
@@ -18,7 +19,7 @@ import AppTabbar from '../../components/app-tabbar/app-tabbar.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
 import TipCard from '../../components/tip-card/tip-card.vue'
 
-// 正式首页（闯关 tab）：输入学习内容 → 出题 → 进入闯关；展示本地缓存的最近闯关与学习小贴士
+// 正式首页（闯关 tab）：输入学习内容 → 出题 → 进入闯关；展示最近闯关（登录态服务端 / 游客态本地）与学习小贴士
 const CURRENT_QUIZ_KEY = 'currentQuizData'
 const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
 const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
@@ -39,10 +40,17 @@ const TIPS = [
 const { themeClass, applyNativeTheme } = useTheme()
 const { userInfo, refreshUserInfo } = useUserInfo()
 
+interface HistoryCardItem {
+  quizId: string
+  title: string
+  accuracy: number
+  questionCount: number
+}
+
 const inputValue = ref('')
 const loading = ref(false)
 const loadingTipIndex = ref(0)
-const historyList = ref<LocalHistoryItem[]>([])
+const historyList = ref<HistoryCardItem[]>([])
 
 const questionCountOptions = [3, 4, 5, 6, 7, 8, 9, 10]
 const questionCountLabels = questionCountOptions.map((count) => `${count} 题`)
@@ -90,6 +98,39 @@ function stopLoadingTips() {
   loadingTipIndex.value = 0
 }
 
+function loadLocalRecentHistory() {
+  historyList.value = getHistoryList()
+    .slice(0, 4)
+    .map((item) => ({
+      quizId: item.quizId,
+      title: item.title,
+      accuracy: item.accuracy,
+      questionCount: item.questionCount,
+    }))
+}
+
+async function loadRecentHistory() {
+  // 先按当前登录态快速展示：登录态等待登录结果后以服务端为准，游客态展示本地缓存
+  if (!isLoggedIn.value) loadLocalRecentHistory()
+  await waitForLogin()
+  if (!isLoggedIn.value) {
+    loadLocalRecentHistory()
+    return
+  }
+  try {
+    const data = await getQuizHistory(1, 4)
+    historyList.value = data.items.map((item) => ({
+      quizId: item.quiz_id,
+      title: item.title,
+      accuracy: Math.round(item.accuracy),
+      questionCount: item.question_count,
+    }))
+  } catch {
+    // 登录态服务端请求失败：保留当前已有列表（首次为空时回退本地缓存）不阻塞首页
+    if (historyList.value.length === 0) loadLocalRecentHistory()
+  }
+}
+
 onShow(() => {
   applyNativeTheme()
   // 回到首页时清理可能残留的未完成闯关缓存（异常退出/被系统回收等场景的兜底）
@@ -97,7 +138,7 @@ onShow(() => {
   uni.removeStorageSync(ANSWER_RECORDS_KEY)
   uni.removeStorageSync(CURRENT_QUIZ_SETTINGS_KEY)
   void refreshUserInfo()
-  historyList.value = getHistoryList()
+  void loadRecentHistory()
 })
 
 onUnload(() => {
@@ -160,7 +201,7 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
   void handleGenerate()
 }, 300)
 
-function handleHistoryClick(item: LocalHistoryItem) {
+function handleHistoryClick(item: HistoryCardItem) {
   uni.navigateTo({
     url: `/pages/report/index?quiz_id=${encodeURIComponent(item.quizId)}`,
   })
@@ -291,7 +332,7 @@ function handleHistoryClick(item: LocalHistoryItem) {
         <!-- #endif -->
       </view>
 
-      <!-- 最近闯关（本地缓存） -->
+      <!-- 最近闯关（登录态服务端 / 游客态本地缓存） -->
       <view v-if="historyList.length > 0" class="history-section">
         <text class="section-title">最近闯关</text>
         <view class="history-grid">

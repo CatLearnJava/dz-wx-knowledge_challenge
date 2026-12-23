@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onReachBottom, onShow } from '@dcloudio/uni-app'
 import { isLoggedIn } from '../../services/api'
+import { waitForLogin } from '../../services/modules/auth'
+import {
+  getQuizHistory,
+  type ServerHistoryItem,
+} from '../../services/modules/history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserInfo } from '../../composables/useUserInfo'
 import { getHistoryList, type LocalHistoryItem } from '../../utils/quiz-history'
@@ -9,16 +14,50 @@ import type { ThemeId } from '../../theme/themes'
 import AppTabbar from '../../components/app-tabbar/app-tabbar.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
 
-// 轻量“我的”页：用户资料 + 本地闯关统计/记录（可回看报告）+ 主题色切换 + 知识库入口占位
+// “我的”页：用户资料 + 闯关统计/记录（登录态服务端、游客态本地）+ 主题色切换 + 知识库入口占位
+interface HistoryCardItem {
+  quizId: string
+  title: string
+  accuracy: number
+  questionCount: number
+}
+
+const PAGE_SIZE = 10
+
 const { themeId, themeClass, themeOptions, setTheme, applyNativeTheme } = useTheme()
 const { userInfo, refreshUserInfo } = useUserInfo()
 
-const historyList = ref<LocalHistoryItem[]>([])
+const localHistoryList = ref<LocalHistoryItem[]>([])
+const serverHistoryList = ref<HistoryCardItem[]>([])
+const serverPage = ref(1)
+const serverTotal = ref(0)
+const loadingHistory = ref(false)
 
 const nickname = computed(() => userInfo.value.nickname || '学习者')
 
+const historyList = computed<HistoryCardItem[]>(() => {
+  if (isLoggedIn.value) return serverHistoryList.value
+  return localHistoryList.value.map((item) => ({
+    quizId: item.quizId,
+    title: item.title,
+    accuracy: item.accuracy,
+    questionCount: item.questionCount,
+  }))
+})
+
+const hasMore = computed(
+  () => isLoggedIn.value && serverHistoryList.value.length < serverTotal.value,
+)
+
 const stats = computed(() => {
-  const list = historyList.value
+  if (isLoggedIn.value) {
+    return {
+      quizCount: userInfo.value.quiz_count ?? 0,
+      correctTotal: userInfo.value.correct_count ?? 0,
+      avgAccuracy: userInfo.value.average_accuracy ?? 0,
+    }
+  }
+  const list = localHistoryList.value
   const quizCount = list.length
   const correctTotal = list.reduce((sum, item) => sum + item.correctCount, 0)
   const avgAccuracy =
@@ -28,10 +67,57 @@ const stats = computed(() => {
   return { quizCount, correctTotal, avgAccuracy }
 })
 
+function mapServerItem(item: ServerHistoryItem): HistoryCardItem {
+  return {
+    quizId: item.quiz_id,
+    title: item.title,
+    accuracy: Math.round(item.accuracy),
+    questionCount: item.question_count,
+  }
+}
+
+async function loadServerPage(targetPage: number, reset: boolean) {
+  if (loadingHistory.value) return
+  loadingHistory.value = true
+  try {
+    const data = await getQuizHistory(targetPage, PAGE_SIZE)
+    const items = data.items.map(mapServerItem)
+    serverHistoryList.value = reset ? items : [...serverHistoryList.value, ...items]
+    serverPage.value = data.page
+    serverTotal.value = data.total
+  } catch {
+    if (reset) {
+      serverHistoryList.value = []
+      serverTotal.value = 0
+    }
+  } finally {
+    loadingHistory.value = false
+  }
+}
+
+async function refreshHistory() {
+  if (!isLoggedIn.value) localHistoryList.value = getHistoryList()
+  await waitForLogin()
+  if (!isLoggedIn.value) {
+    localHistoryList.value = getHistoryList()
+    return
+  }
+  await loadServerPage(1, true)
+}
+
+async function handleLoadMore() {
+  if (!isLoggedIn.value || !hasMore.value || loadingHistory.value) return
+  await loadServerPage(serverPage.value + 1, false)
+}
+
 onShow(() => {
   applyNativeTheme()
   void refreshUserInfo()
-  historyList.value = getHistoryList()
+  void refreshHistory()
+})
+
+onReachBottom(() => {
+  void handleLoadMore()
 })
 
 function handleThemeSelect(id: ThemeId) {
@@ -42,7 +128,7 @@ function handleKnowledgeClick() {
   uni.showToast({ title: '知识库功能即将上线', icon: 'none' })
 }
 
-function handleRecordClick(item: LocalHistoryItem) {
+function handleRecordClick(item: HistoryCardItem) {
   uni.navigateTo({
     url: `/pages/report/index?quiz_id=${encodeURIComponent(item.quizId)}`,
   })
@@ -67,7 +153,7 @@ function handleRecordClick(item: LocalHistoryItem) {
         <text class="profile__motto">每天闯关一点点，进步看得见</text>
       </view>
 
-      <!-- 本地统计 -->
+      <!-- 闯关统计（登录态服务端 / 游客态本地） -->
       <view class="stats-card">
         <view class="stat-item">
           <text class="stat-value">{{ stats.quizCount }}</text>
@@ -119,7 +205,7 @@ function handleRecordClick(item: LocalHistoryItem) {
         </view>
       </view>
 
-      <!-- 闯关记录（本地缓存） -->
+      <!-- 闯关记录（登录态服务端分页 / 游客态本地） -->
       <view class="records-section">
         <text class="records-title">闯关记录</text>
         <view v-if="historyList.length === 0" class="empty-records">
@@ -139,6 +225,14 @@ function handleRecordClick(item: LocalHistoryItem) {
               </text>
             </view>
             <text class="record-card__arrow">›</text>
+          </view>
+          <view
+            v-if="hasMore"
+            class="load-more"
+            :class="{ 'is-loading': loadingHistory }"
+            @click="handleLoadMore"
+          >
+            <text>{{ loadingHistory ? '加载中...' : '加载更多' }}</text>
           </view>
         </view>
       </view>
@@ -394,5 +488,19 @@ function handleRecordClick(item: LocalHistoryItem) {
   font-size: 32rpx;
   line-height: 1;
   color: var(--color-text-tertiary);
+}
+
+.load-more {
+  padding: 20rpx 0;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  text-align: center;
+  font-size: 26rpx;
+  color: var(--color-primary);
+}
+
+.load-more.is-loading {
+  opacity: 0.6;
 }
 </style>

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.user.schemas import UserInfo
+from app.modules.user.schemas import UserBrief
 
 
 class MockLoginRequest(BaseModel):
@@ -16,7 +16,7 @@ class UserMockLoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
-    user: UserInfo
+    user: UserBrief
 
 
 class AdminInfo(BaseModel):
