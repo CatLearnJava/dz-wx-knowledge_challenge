@@ -7,6 +7,7 @@ import {
   generateReport,
   type ReportGenerateResponse,
 } from '../../services/modules/report'
+import { getQuizDetail } from '../../services/modules/history'
 import {
   generateQuiz,
   type AnswerRecord,
@@ -24,8 +25,8 @@ import AccuracyRing from '../../components/accuracy-ring/accuracy-ring.vue'
 import ReportSectionCard from '../../components/report-section-card/report-section-card.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
 
-// 通关报告页：支持从闯关页（current* 存储）或本地历史记录（?quiz_id=xxx）进入；
-// 命中本地缓存 report 时直接展示，不重复调用 LLM。
+// 通关报告页：支持从闯关页（current* 存储）、本地历史或服务端历史（?quiz_id=xxx）进入；
+// 本地下次命中缓存 report 时直接展示；服务端历史通过详情接口回看，不重复调用 LLM。
 const CURRENT_QUIZ_KEY = 'currentQuizData'
 const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
 const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
@@ -34,6 +35,7 @@ const { themeClass, applyNativeTheme } = useTheme()
 const { refreshUserInfo } = useUserInfo()
 
 const loading = ref(false)
+const detailLoading = ref(false)
 const regenerating = ref(false)
 const errorMessage = ref('')
 const canRetry = ref(false)
@@ -42,6 +44,9 @@ const quizData = ref<QuizGenerateResponse | null>(null)
 const answerRecords = ref<AnswerRecord[]>([])
 // 本次报告是否在登录态生成并结算了 XP；游客态或旧缓存无此标记时不展示加经验
 const xpRewarded = ref(false)
+// 服务端历史详情返回的原始主题输入（用户输入），用于“再来一组”复用
+const serverUserInput = ref('')
+const currentRouteQuizId = ref('')
 
 const questions = computed<Question[]>(() => quizData.value?.questions ?? [])
 const totalCount = computed(
@@ -117,46 +122,78 @@ onLoad((options) => {
       ? decodeURIComponent(options.quiz_id)
       : ''
 
-  let loadedQuiz: QuizGenerateResponse | null = null
-  let loadedRecords: AnswerRecord[] | null = null
-  let cachedReport: ReportGenerateResponse | undefined
-
   if (routeQuizId) {
+    currentRouteQuizId.value = routeQuizId
     const item = getHistoryByQuizId(routeQuizId)
-    if (!item) {
+    if (item) {
+      quizData.value = item.quizData
+      answerRecords.value = item.answerRecords
+      xpRewarded.value = Boolean(item.xpRewarded)
+      if (item.report) {
+        report.value = item.report
+      } else {
+        void fetchReport()
+      }
+      return
+    }
+    // 本地没有缓存：按服务端历史详情回看（不重复调用 LLM，也不写回本地历史）
+    void loadServerDetail(routeQuizId)
+    return
+  }
+
+  const loadedQuiz = readStorage<QuizGenerateResponse>(CURRENT_QUIZ_KEY)
+  const loadedRecords = readStorage<AnswerRecord[]>(ANSWER_RECORDS_KEY)
+  if (
+    !loadedQuiz ||
+    !Array.isArray(loadedQuiz.questions) ||
+    loadedQuiz.questions.length === 0
+  ) {
+    errorMessage.value = '缺少题目数据，请先完成一次闯关'
+    return
+  }
+  if (!Array.isArray(loadedRecords) || loadedRecords.length === 0) {
+    errorMessage.value = '缺少答题记录，请先完成一次闯关'
+    return
+  }
+  quizData.value = loadedQuiz
+  answerRecords.value = loadedRecords
+  void fetchReport()
+})
+
+async function loadServerDetail(quizId: string) {
+  if (detailLoading.value) return
+  detailLoading.value = true
+  errorMessage.value = ''
+  canRetry.value = false
+  try {
+    await waitForLogin()
+    if (!isLoggedIn.value) {
       errorMessage.value = '未找到该次闯关记录，请返回首页重试'
       return
     }
-    loadedQuiz = item.quizData
-    loadedRecords = item.answerRecords
-    cachedReport = item.report
-    xpRewarded.value = Boolean(item.xpRewarded)
-  } else {
-    loadedQuiz = readStorage<QuizGenerateResponse>(CURRENT_QUIZ_KEY)
-    loadedRecords = readStorage<AnswerRecord[]>(ANSWER_RECORDS_KEY)
-    if (
-      !loadedQuiz ||
-      !Array.isArray(loadedQuiz.questions) ||
-      loadedQuiz.questions.length === 0
-    ) {
-      errorMessage.value = '缺少题目数据，请先完成一次闯关'
-      return
+    const detail = await getQuizDetail(quizId)
+    quizData.value = {
+      quiz_id: detail.quiz_id,
+      title: detail.title,
+      summary: detail.summary,
+      questions: detail.questions,
+      image_notice: null,
     }
-    if (!Array.isArray(loadedRecords) || loadedRecords.length === 0) {
-      errorMessage.value = '缺少答题记录，请先完成一次闯关'
-      return
-    }
+    answerRecords.value = detail.answer_records
+    report.value = detail.report
+    serverUserInput.value = detail.user_input || ''
+    // 服务端存在已完成记录即说明报告落库并已结算过 XP
+    xpRewarded.value = true
+  } catch (err) {
+    errorMessage.value =
+      err instanceof Error ? err.message : '加载闯关记录失败，请稍后重试'
+    canRetry.value = true
+  } finally {
+    detailLoading.value = false
   }
+}
 
-  quizData.value = loadedQuiz
-  answerRecords.value = loadedRecords
 
-  if (cachedReport) {
-    report.value = cachedReport
-    return
-  }
-  void fetchReport()
-})
 
 async function fetchReport() {
   if (!quizData.value || answerRecords.value.length === 0 || loading.value) return
@@ -193,6 +230,10 @@ async function fetchReport() {
 }
 
 function handleRetry() {
+  if (currentRouteQuizId.value && !quizData.value) {
+    void loadServerDetail(currentRouteQuizId.value)
+    return
+  }
   void fetchReport()
 }
 
@@ -200,7 +241,11 @@ function buildRegenerateSettings(): QuizGenerationSettings {
   const saved = quizData.value
     ? getHistoryByQuizId(quizData.value.quiz_id)?.settings
     : undefined
-  const userInput = saved?.userInput?.trim() || quizData.value?.title || ''
+  const userInput =
+    saved?.userInput?.trim() ||
+    serverUserInput.value.trim() ||
+    quizData.value?.title ||
+    ''
   const fallbackCount =
     quizData.value?.questions?.length && quizData.value.questions.length > 0
       ? quizData.value.questions.length
@@ -251,10 +296,20 @@ function handleBackHome() {
   <view class="page-root report-page" :class="themeClass">
     <view
       class="page-container report-content"
-      :class="{ 'with-bottom-bar': !loading && !errorMessage && report }"
+      :class="{
+        'with-bottom-bar':
+          !detailLoading && !loading && !errorMessage && report,
+      }"
     >
+      <!-- 服务端历史详情加载中 -->
+      <view v-if="detailLoading" class="state-card">
+        <text class="state-emoji">📖</text>
+        <text class="state-title">正在加载闯关记录...</text>
+        <text class="state-desc">马上为你展示这次闯关的复盘报告。</text>
+      </view>
+
       <!-- 生成中 -->
-      <view v-if="loading" class="state-card">
+      <view v-else-if="loading" class="state-card">
         <text class="state-emoji">🧠</text>
         <text class="state-title">AI 正在生成复盘报告...</text>
         <text class="state-desc">先看结果，再看错因，最后给你下一步建议。</text>

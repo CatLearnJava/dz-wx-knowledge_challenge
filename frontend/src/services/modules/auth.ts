@@ -14,6 +14,10 @@ export interface UserBrief {
   nickname: string
   avatar_url: string
   total_xp: number
+  /** 以下统计字段由 GET /users/me 返回；mock 登录响应中可能不存在 */
+  quiz_count?: number
+  correct_count?: number
+  average_accuracy?: number
 }
 
 interface UserMockLoginResponse {

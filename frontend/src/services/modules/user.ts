@@ -14,7 +14,11 @@ import {
   type UserBrief,
 } from './auth'
 
-export type UserInfo = UserBrief
+export type UserInfo = UserBrief & {
+  quiz_count: number
+  correct_count: number
+  average_accuracy: number
+}
 
 export const DEFAULT_USER: UserBrief = {
   id: 0,
@@ -22,6 +26,9 @@ export const DEFAULT_USER: UserBrief = {
   nickname: '学习者',
   avatar_url: '',
   total_xp: 0,
+  quiz_count: 0,
+  correct_count: 0,
+  average_accuracy: 0,
 }
 
 export function getMe(): Promise<UserInfo> {

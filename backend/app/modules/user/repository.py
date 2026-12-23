@@ -15,10 +15,11 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import User
+from app.db.models import AnswerRecord as AnswerRecordModel
+from app.db.models import Report, User
 
 
 async def find_user_by_openid(session: AsyncSession, openid: str) -> Optional[User]:
@@ -70,3 +71,22 @@ async def add_user_xp(session: AsyncSession, user_id: int, xp: int) -> None:
 async def get_user_by_id(session: AsyncSession, user_id: int) -> Optional[User]:
     result = await session.execute(select(User).where(User.id == user_id))
     return result.scalar_one_or_none()
+
+
+async def get_user_quiz_stats(session: AsyncSession, user_id: int) -> tuple[int, int, int]:
+    """统计当前用户已完成且已生成报告的闯关数据：答题记录条数、答对总数、平均正确率。"""
+    stmt = (
+        select(
+            func.count(AnswerRecordModel.id),
+            func.coalesce(func.sum(AnswerRecordModel.correct_count), 0),
+            func.coalesce(func.avg(AnswerRecordModel.accuracy), 0),
+        )
+        .select_from(AnswerRecordModel)
+        .join(Report, Report.quiz_id == AnswerRecordModel.quiz_id)
+        .where(
+            AnswerRecordModel.user_id == user_id,
+            Report.user_id == user_id,
+        )
+    )
+    row = (await session.execute(stmt)).one()
+    return int(row[0]), int(row[1]), int(round(float(row[2])))

@@ -20,7 +20,7 @@ from app.modules.auth.schemas import (
     UserMockLoginResponse,
 )
 from app.modules.user import repository as user_repository
-from app.modules.user.schemas import UserInfo
+from app.modules.user.schemas import UserBrief
 
 logger = get_logger(__name__)
 
@@ -55,7 +55,7 @@ async def mock_login_user(
     return UserMockLoginResponse(
         access_token=token,
         expires_in=settings.jwt_expire_minutes * 60,
-        user=UserInfo.model_validate(user),
+        user=UserBrief.model_validate(user),
     )
 
 
