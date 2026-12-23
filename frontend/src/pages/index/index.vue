@@ -45,7 +45,11 @@ const loadingTipIndex = ref(0)
 const historyList = ref<LocalHistoryItem[]>([])
 
 const questionCountOptions = [3, 4, 5, 6, 7, 8, 9, 10]
+const questionCountLabels = questionCountOptions.map((count) => `${count} 题`)
 const questionCount = ref(5)
+const questionCountIndex = computed(() =>
+  Math.max(0, questionCountOptions.indexOf(questionCount.value)),
+)
 
 const difficultyOptions: Array<{ label: string; value: Difficulty }> = [
   { label: '混合', value: 'mixed' },
@@ -53,7 +57,17 @@ const difficultyOptions: Array<{ label: string; value: Difficulty }> = [
   { label: '中等', value: 'medium' },
   { label: '困难', value: 'hard' },
 ]
+const difficultyLabels = difficultyOptions.map((item) => item.label)
 const difficulty = ref<Difficulty>('mixed')
+const difficultyIndex = computed(() =>
+  Math.max(
+    0,
+    difficultyOptions.findIndex((item) => item.value === difficulty.value),
+  ),
+)
+const difficultyLabel = computed(
+  () => difficultyOptions[difficultyIndex.value]?.label ?? '混合',
+)
 
 const nickname = computed(() => userInfo.value.nickname || '学习者')
 const loadingTip = computed(() => LOADING_TIPS[loadingTipIndex.value])
@@ -90,12 +104,16 @@ onUnload(() => {
   stopLoadingTips()
 })
 
-function selectQuestionCount(count: number) {
-  questionCount.value = count
+function handleQuestionCountChange(event: { detail: { value: string | number } }) {
+  const index = Number(event.detail.value)
+  const count = questionCountOptions[index]
+  if (count) questionCount.value = count
 }
 
-function selectDifficulty(value: Difficulty) {
-  difficulty.value = value
+function handleDifficultyChange(event: { detail: { value: string | number } }) {
+  const index = Number(event.detail.value)
+  const item = difficultyOptions[index]
+  if (item) difficulty.value = item.value
 }
 
 async function handleGenerate() {
@@ -187,34 +205,42 @@ function handleHistoryClick(item: LocalHistoryItem) {
           />
         </view>
 
-        <view class="option-block">
-          <text class="field-label">题量</text>
-          <view class="chip-group">
-            <view
-              v-for="count in questionCountOptions"
-              :key="count"
-              class="chip"
-              :class="{ active: questionCount === count }"
-              @click="selectQuestionCount(count)"
-            >
-              <text>{{ count }} 题</text>
+        <view class="option-row" :class="{ 'is-disabled': loading }">
+          <picker
+            class="select-field"
+            mode="selector"
+            :range="questionCountLabels"
+            :value="questionCountIndex"
+            :disabled="loading"
+            @change="handleQuestionCountChange"
+          >
+            <view class="select-field__inner">
+              <text class="select-field__label">题量</text>
+              <view class="select-field__value">
+                <text class="select-field__text">{{ questionCount }} 题</text>
+                <text class="select-field__arrow">▾</text>
+              </view>
             </view>
-          </view>
-        </view>
+          </picker>
 
-        <view class="option-block">
-          <text class="field-label">难度</text>
-          <view class="chip-group">
-            <view
-              v-for="item in difficultyOptions"
-              :key="item.value"
-              class="chip"
-              :class="{ active: difficulty === item.value }"
-              @click="selectDifficulty(item.value)"
-            >
-              <text>{{ item.label }}</text>
+          <view class="option-row__divider" />
+
+          <picker
+            class="select-field"
+            mode="selector"
+            :range="difficultyLabels"
+            :value="difficultyIndex"
+            :disabled="loading"
+            @change="handleDifficultyChange"
+          >
+            <view class="select-field__inner">
+              <text class="select-field__label">难度</text>
+              <view class="select-field__value">
+                <text class="select-field__text">{{ difficultyLabel }}</text>
+                <text class="select-field__arrow">▾</text>
+              </view>
             </view>
-          </view>
+          </picker>
         </view>
 
         <!-- #ifdef H5 -->
@@ -414,37 +440,60 @@ function handleHistoryClick(item: LocalHistoryItem) {
   color: var(--color-text);
 }
 
-.option-block {
-  margin-bottom: 16rpx;
-}
-
-.field-label {
-  display: block;
-  margin-bottom: 12rpx;
-  font-size: 24rpx;
-  color: var(--color-text-secondary);
-}
-
-.chip-group {
+.option-row {
   display: flex;
-  flex-wrap: wrap;
-}
-
-.chip {
-  padding: 12rpx 24rpx;
-  margin: 0 14rpx 14rpx 0;
-  border-radius: var(--radius-pill);
+  align-items: stretch;
+  margin-bottom: 8rpx;
+  border-radius: var(--radius-sm);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
-  color: var(--color-text-secondary);
-  font-size: 24rpx;
+  overflow: hidden;
 }
 
-.chip.active {
-  border-color: var(--color-primary);
-  background-color: var(--color-primary-soft);
+.option-row.is-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.option-row__divider {
+  width: 2rpx;
+  margin: 16rpx 0;
+  background-color: var(--color-border);
+}
+
+.select-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.select-field__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 24rpx;
+}
+
+.select-field__label {
+  font-size: 24rpx;
+  color: var(--color-text-secondary);
+}
+
+.select-field__value {
+  display: flex;
+  align-items: center;
   color: var(--color-primary);
+}
+
+.select-field__text {
+  font-size: 26rpx;
   font-weight: 600;
+}
+
+.select-field__arrow {
+  margin-left: 6rpx;
+  font-size: 22rpx;
+  line-height: 1;
+  color: var(--color-text-tertiary);
 }
 
 .generate-btn {
