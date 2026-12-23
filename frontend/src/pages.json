@@ -1,4 +1,10 @@
 {
+  "easycom": {
+    "autoscan": true,
+    "custom": {
+      "^wd-(.*)": "wot-design-uni/components/wd-$1/wd-$1.vue"
+    }
+  },
   "pages": [
     {
       "path": "pages/index/index",
@@ -15,14 +21,20 @@
     {
       "path": "pages/report/index",
       "style": {
-        "navigationBarTitleText": "复盘报告"
+        "navigationBarTitleText": "通关报告"
+      }
+    },
+    {
+      "path": "pages/my/index",
+      "style": {
+        "navigationBarTitleText": "我的"
       }
     }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "AI 闯关学习",
-    "navigationBarBackgroundColor": "#fffbf8",
-    "backgroundColor": "#f7f3ee"
+    "navigationBarBackgroundColor": "#f8f4ef",
+    "backgroundColor": "#f8f4ef"
   }
 }

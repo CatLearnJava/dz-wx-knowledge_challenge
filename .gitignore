@@ -228,6 +228,7 @@ __marimo__/
 
 # Node / Taro / Vue3
 node_modules/
+.pnpm-store/
 .swc/
 # 注:dist/、build/ 已在上方通用模板忽略
 

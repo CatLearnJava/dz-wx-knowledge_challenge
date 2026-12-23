@@ -48,18 +48,31 @@ export function clearCachedUser(): void {
 /* ---- 自动 mock 登录 ---- */
 
 let loginTask: Promise<boolean> | null = null
+let loginReady = false
+let lastLoginFailAt = 0
+const LOGIN_RETRY_COOLDOWN_MS = 3000
 
 /**
- * 何时调用：仅由 App.vue onLaunch 触发一次（页面不直接调用）。
+ * 何时调用：App.vue onLaunch 启动时自动调用一次；waitForLogin() 在登录失败后也会触发重试。
  * 返回是否登录成功；失败或接口关闭时按游客态继续。
+ * 注意：失败结果不会永久缓存，冷却后可再次尝试（避免启动时后端未就绪导致整个会话无法登录）。
  */
-export function ensureMockLogin(): Promise<boolean> {
-  if (loginTask) return loginTask
+export function ensureMockLogin(options: { force?: boolean } = {}): Promise<boolean> {
+  if (!MOCK_LOGIN_ENABLED) return Promise.resolve(false)
 
-  loginTask = (async () => {
-    if (!MOCK_LOGIN_ENABLED) return false
-    if (getToken() && getCachedUser()) return true
+  if (!options.force) {
+    if (loginReady && getToken()) return Promise.resolve(true)
+    if (loginTask) return loginTask
+    if (getToken() && getCachedUser()) {
+      loginReady = true
+      return Promise.resolve(true)
+    }
+    if (lastLoginFailAt && Date.now() - lastLoginFailAt < LOGIN_RETRY_COOLDOWN_MS) {
+      return Promise.resolve(false)
+    }
+  }
 
+  const run = async (): Promise<boolean> => {
     try {
       const data = await request<UserMockLoginResponse>('/auth/mock-login', {
         method: 'POST',
@@ -70,23 +83,32 @@ export function ensureMockLogin(): Promise<boolean> {
       })
       setToken(data.access_token)
       setCachedUser(data.user)
+      loginReady = true
+      lastLoginFailAt = 0
       return true
     } catch (err) {
       // mock 登录失败不阻断核心功能，清理残留凭证后按游客态继续
       console.warn('[login] 自动 mock 登录失败', err)
+      loginReady = false
+      lastLoginFailAt = Date.now()
       clearToken()
       clearCachedUser()
       return false
     }
-  })()
+  }
 
+  loginTask = run().finally(() => {
+    loginTask = null
+  })
   return loginTask
 }
 
 /**
- * 何时调用：需要带登录态的业务请求前调用（如入口页生成题目前），
- * 等待启动时的自动 mock 登录流程结束；未触发登录时立即返回。
+ * 何时调用：需要带登录态的业务请求前调用（如生成题目、获取用户资料、生成报告前），
+ * 等待/触发自动 mock 登录；若此前失败且已过冷却期会重新尝试，成功后页面可拿到真实 XP。
  */
-export function waitForLogin(): Promise<void> {
-  return loginTask ? loginTask.then(() => undefined) : Promise.resolve()
+export async function waitForLogin(): Promise<void> {
+  if (!MOCK_LOGIN_ENABLED) return
+  if (getToken() && getCachedUser()) return
+  await ensureMockLogin()
 }

@@ -26,6 +26,9 @@ importers:
       vue-i18n:
         specifier: 9.14.5
         version: 9.14.5(vue@3.4.21(typescript@5.4.5))
+      wot-design-uni:
+        specifier: 1.14.0
+        version: 1.14.0(vue@3.4.21(typescript@5.4.5))
     devDependencies:
       '@dcloudio/types':
         specifier: 3.4.31
@@ -2740,6 +2743,12 @@ packages:
 
   webpack-virtual-modules@0.6.2:
     resolution: {integrity: sha512-66/V2i5hQanC51vBQKPH4aI8NMAcBW59FVBs+rC7eGHupMyfn34q7rZIE+ETlJ+XTevqfUhVVBgSUNSW2flEUQ==}
+
+  wot-design-uni@1.14.0:
+    resolution: {integrity: sha512-FaBXtmxxAkZNZUxR2xeKBg/Agck+SPaFFFeCvbBzAFeqM/5m2Y/v/7te7rhMJpZFkMoAgtJR1yaWR0DnjOmTnA==}
+    engines: {HBuilderX: ^3.8.7}
+    peerDependencies:
+      vue: '>=3.2.47'
 
   ws@8.18.0:
     resolution: {integrity: sha512-8VbfWfHLbbwu3+N6OKsOMpBdT4kXPDDB9cJk2bJ6mh9ucxdlnNvH1e+roYkKmN9Nxw2yjz7VzeO9oOz2zJ04Pw==}
@@ -5953,6 +5962,10 @@ snapshots:
       typescript: 5.4.5
 
   webpack-virtual-modules@0.6.2: {}
+
+  wot-design-uni@1.14.0(vue@3.4.21(typescript@5.4.5)):
+    dependencies:
+      vue: 3.4.21(typescript@5.4.5)
 
   ws@8.18.0: {}
 
