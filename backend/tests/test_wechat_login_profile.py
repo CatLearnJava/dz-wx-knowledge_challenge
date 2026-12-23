@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.common.auth import AUD_MINIAPP, create_admin_token, create_user_token, decode_token
 from app.common.security import hash_password
@@ -184,6 +188,35 @@ async def test_wechat_login_creates_user_and_returns_usable_token(
     )
     assert history_response.status_code == 200
     assert history_response.json()["data"]["total"] == 0
+
+
+async def test_wechat_login_concurrent_same_openid_creates_single_user(
+    db_session, monkeypatch
+):
+    async def fake_code_to_openid(code: str) -> str:
+        await asyncio.sleep(0.05)
+        return "wx-openid-race"
+
+    monkeypatch.setattr(auth_service, "wx_code_to_openid", fake_code_to_openid)
+    source_url = make_url(settings.database_url)
+    test_url = source_url.set(database=f"{source_url.database}_test")
+    engine = create_async_engine(test_url, future=True)
+
+    async def login_once():
+        async with AsyncSession(bind=engine, expire_on_commit=False) as session:
+            return await auth_service.wechat_login_user(session, "same-code")
+
+    try:
+        results = await asyncio.gather(*(login_once() for _ in range(5)))
+        assert len({result.user.id for result in results}) == 1
+
+        async with AsyncSession(bind=engine, expire_on_commit=False) as check_session:
+            count = await check_session.scalar(
+                select(func.count(User.id)).where(User.openid == "wx-openid-race")
+            )
+            assert count == 1
+    finally:
+        await engine.dispose()
 
 
 async def test_wechat_login_reuses_existing_user(client, db_session, monkeypatch):

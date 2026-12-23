@@ -74,9 +74,8 @@ async def wechat_login_user(
 ) -> UserWechatLoginResponse:
     """微信登录：code -> openid -> 查/建用户 -> JWT。"""
     openid = await wx_code_to_openid(code)
-    user = await user_repository.find_user_by_openid(session, openid)
-    if user is None:
-        user = await user_repository.create_user(session, openid)
+    # 原子 find-or-create，避免并发登录时先查后插产生重复 openid 或唯一约束异常
+    user = await user_repository.find_or_create_user_by_openid(session, openid)
     if not user.is_active:
         raise AuthenticationError("账号已停用，请联系管理员")
 
