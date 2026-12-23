@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     # 开发环境 mock 登录开关（生产环境即使为 true 也强制关闭）
     mock_login_enabled: bool = Field(default=False)
 
+    # 微信小程序登录凭证（仅后端读取，禁止提交真实密钥）
+    wechat_app_id: str = Field(default="")
+    wechat_app_secret: str = Field(default="")
+
     # 内容安全过滤词表：逗号分隔，默认沿用源项目 11 个关键词
     blocked_keywords: str = Field(
         default="暴力,色情,赌博,毒品,自杀,恐怖,炸弹,爆炸,入侵,黑客攻击,武器"

@@ -12,10 +12,34 @@ from app.modules.auth.schemas import (
     AdminMockLoginResponse,
     MockLoginRequest,
     UserMockLoginResponse,
+    UserWechatLoginResponse,
+    WechatLoginRequest,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 admin_auth_router = APIRouter(prefix="/admin/auth", tags=["admin-auth"])
+
+
+@router.post(
+    "/wechat-login",
+    response_model=ApiResponse[UserWechatLoginResponse],
+    summary="小程序微信登录",
+    description=(
+        "使用小程序 `uni.login` 返回的 `code` 换取微信 `openid`，按 openid 查找或创建用户并签发 JWT。\n\n"
+        "- 未配置 `WECHAT_APP_ID` / `WECHAT_APP_SECRET` 返回 HTTP 401 / code 4010「微信登录未配置」；\n"
+        "- 微信接口异常、响应无效或缺少 openid 返回 HTTP 401 / code 4010；账号已停用返回 HTTP 401 / code 4010；\n"
+        "- 成功返回 JWT（`aud=miniapp`，载荷含 `user_id`）与用户基础资料，不返回 openid 等敏感字段。"
+    ),
+    responses={
+        401: {"model": ErrorResponse, "description": "微信登录未配置、微信接口失败或账号已停用"},
+    },
+)
+async def wechat_login(
+    req: WechatLoginRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ApiResponse[UserWechatLoginResponse]:
+    result = await service.wechat_login_user(db, req.code)
+    return ApiResponse[UserWechatLoginResponse].success(data=result)
 
 
 @router.post(

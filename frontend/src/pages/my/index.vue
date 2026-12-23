@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import { onReachBottom, onShow } from '@dcloudio/uni-app'
 import { isLoggedIn } from '../../services/api'
-import { waitForLogin } from '../../services/modules/auth'
+import { setCachedUser, waitForLogin } from '../../services/modules/auth'
+import { updateMe, type UserInfo } from '../../services/modules/user'
 import {
   getQuizHistory,
   type ServerHistoryItem,
@@ -33,7 +34,13 @@ const serverPage = ref(1)
 const serverTotal = ref(0)
 const loadingHistory = ref(false)
 
+const editingNickname = ref(false)
+const nicknameDraft = ref('')
+const savingNickname = ref(false)
+const savingAvatar = ref(false)
+
 const nickname = computed(() => userInfo.value.nickname || '学习者')
+const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
 
 const historyList = computed<HistoryCardItem[]>(() => {
   if (isLoggedIn.value) return serverHistoryList.value
@@ -133,13 +140,120 @@ function handleRecordClick(item: HistoryCardItem) {
     url: `/pages/report/index?quiz_id=${encodeURIComponent(item.quizId)}`,
   })
 }
+
+function applyUpdatedUser(updated: UserInfo) {
+  userInfo.value = updated
+  setCachedUser(updated)
+}
+
+function startEditNickname() {
+  if (!isLoggedIn.value || savingNickname.value) return
+  nicknameDraft.value = userInfo.value.nickname || ''
+  editingNickname.value = true
+}
+
+function cancelEditNickname() {
+  if (savingNickname.value) return
+  editingNickname.value = false
+  nicknameDraft.value = ''
+}
+
+function handleNicknameInput(event: Event) {
+  const detail = (event as unknown as { detail?: { value?: string } }).detail
+  nicknameDraft.value = detail?.value ?? ''
+}
+
+async function handleSaveNickname() {
+  if (savingNickname.value) return
+  const trimmed = nicknameDraft.value.trim()
+  if (!trimmed) {
+    uni.showToast({ title: '昵称不能为空', icon: 'none' })
+    return
+  }
+  if (trimmed.length > 100) {
+    uni.showToast({ title: '昵称最多 100 个字符', icon: 'none' })
+    return
+  }
+  if (trimmed === userInfo.value.nickname) {
+    editingNickname.value = false
+    nicknameDraft.value = ''
+    return
+  }
+
+  savingNickname.value = true
+  try {
+    const updated = await updateMe({ nickname: trimmed })
+    applyUpdatedUser(updated)
+    editingNickname.value = false
+    nicknameDraft.value = ''
+    uni.showToast({ title: '昵称已更新', icon: 'none' })
+  } catch (err) {
+    uni.showToast({
+      title: err instanceof Error ? err.message : '保存失败，请稍后重试',
+      icon: 'none',
+    })
+  } finally {
+    savingNickname.value = false
+  }
+}
+
+async function saveAvatar(avatarUrl: string) {
+  if (savingAvatar.value) return
+  savingAvatar.value = true
+  try {
+    const updated = await updateMe({ avatar_url: avatarUrl })
+    applyUpdatedUser(updated)
+    uni.showToast({ title: '头像已更新', icon: 'none' })
+  } catch (err) {
+    uni.showToast({
+      title: err instanceof Error ? err.message : '头像更新失败，请稍后重试',
+      icon: 'none',
+    })
+  } finally {
+    savingAvatar.value = false
+  }
+}
+
+function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
+  if (!isLoggedIn.value) return
+  const avatarUrl = event?.detail?.avatarUrl
+  if (!avatarUrl) return
+  void saveAvatar(avatarUrl)
+}
 </script>
 
 <template>
   <view class="page-root my-page" :class="themeClass">
     <view class="page-container my-content">
-      <!-- 个人资料 -->
+      <!-- 个人资料（登录态可编辑昵称；小程序端支持 chooseAvatar 更换头像） -->
       <view class="profile">
+        <!-- #ifdef MP-WEIXIN -->
+        <button
+          v-if="isLoggedIn"
+          class="profile__avatar profile__avatar-btn"
+          open-type="chooseAvatar"
+          :disabled="savingAvatar"
+          @chooseavatar="handleChooseAvatar"
+        >
+          <image
+            v-if="userInfo.avatar_url"
+            class="profile__avatar-img"
+            :src="userInfo.avatar_url"
+            mode="aspectFill"
+          />
+          <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
+        </button>
+        <view v-else class="profile__avatar">
+          <image
+            v-if="userInfo.avatar_url"
+            class="profile__avatar-img"
+            :src="userInfo.avatar_url"
+            mode="aspectFill"
+          />
+          <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
+        </view>
+        <!-- #endif -->
+        <!-- #ifndef MP-WEIXIN -->
         <view class="profile__avatar">
           <image
             v-if="userInfo.avatar_url"
@@ -147,9 +261,40 @@ function handleRecordClick(item: HistoryCardItem) {
             :src="userInfo.avatar_url"
             mode="aspectFill"
           />
-          <text v-else class="profile__avatar-text">学</text>
+          <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
         </view>
-        <text class="profile__name">{{ nickname }}</text>
+        <!-- #endif -->
+
+        <view v-if="editingNickname" class="nickname-editor">
+          <input
+            class="nickname-input"
+            type="nickname"
+            :value="nicknameDraft"
+            maxlength="100"
+            placeholder="请输入昵称"
+            :focus="editingNickname"
+            confirm-type="done"
+            @input="handleNicknameInput"
+            @confirm="handleSaveNickname"
+          />
+          <view class="nickname-actions">
+            <view class="nickname-action" @click="handleSaveNickname">
+              <text>{{ savingNickname ? '保存中...' : '保存' }}</text>
+            </view>
+            <view class="nickname-action nickname-action--cancel" @click="cancelEditNickname">
+              <text>取消</text>
+            </view>
+          </view>
+        </view>
+        <view
+          v-else
+          class="profile__name-row"
+          :class="{ 'is-editable': isLoggedIn }"
+          @click="startEditNickname"
+        >
+          <text class="profile__name">{{ nickname }}</text>
+          <text v-if="isLoggedIn" class="profile__name-edit">✎</text>
+        </view>
         <text class="profile__motto">每天闯关一点点，进步看得见</text>
       </view>
 
@@ -274,10 +419,41 @@ function handleRecordClick(item: HistoryCardItem) {
   height: 100%;
 }
 
+.profile__avatar-btn {
+  padding: 0;
+  margin: 0;
+  line-height: normal;
+  border: 4rpx solid var(--color-surface);
+  background-color: var(--color-primary-soft);
+}
+
+.profile__avatar-btn::after {
+  border: none;
+}
+
+.profile__avatar-btn[disabled] {
+  opacity: 0.7;
+}
+
 .profile__avatar-text {
   font-size: 52rpx;
   font-weight: 700;
   color: var(--color-primary);
+}
+
+.profile__name-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  margin-bottom: 8rpx;
+  padding: 4rpx 16rpx;
+  border-radius: var(--radius-pill);
+}
+
+.profile__name-row.is-editable {
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
 }
 
 .profile__name {
@@ -285,6 +461,56 @@ function handleRecordClick(item: HistoryCardItem) {
   font-weight: 700;
   color: var(--color-text);
   margin-bottom: 8rpx;
+}
+
+.profile__name-row .profile__name {
+  margin-bottom: 0;
+}
+
+.profile__name-edit {
+  font-size: 24rpx;
+  color: var(--color-text-tertiary);
+}
+
+.nickname-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 8rpx;
+}
+
+.nickname-input {
+  width: 380rpx;
+  height: 68rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  font-size: 28rpx;
+  color: var(--color-text);
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.nickname-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 12rpx;
+}
+
+.nickname-action {
+  padding: 10rpx 28rpx;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+  font-size: 24rpx;
+}
+
+.nickname-action--cancel {
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  border: 2rpx solid var(--color-border);
 }
 
 .profile__motto {
