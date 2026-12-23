@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.common.auth import create_admin_token, create_user_token
+from app.core.config import settings
 from app.db.models import AnswerRecord as AnswerRecordModel
 from app.db.models import QuizSession, Report, User
 from app.db.session import get_db
 from app.llm.errors import LLMProviderTimeoutError
 from app.main import app
+from app.modules.report import repository as report_repository
 from app.modules.report import service as report_service
 from app.modules.report.llm_output_schemas import ReportOutput
+from app.modules.report.schemas import ReportGenerateRequest
 
 
 def assert_error_response(
@@ -204,15 +211,28 @@ async def test_report_generate_logged_in_persists_and_awards_xp(
     await db_session.refresh(user)
     assert user.total_xp == 10 + 4 * 2
 
+    headers = {"Authorization": f"Bearer {create_user_token(user.id)}"}
+    me = await client.get("/api/v1/users/me", headers=headers)
+    assert me.status_code == 200
+    assert me.json()["data"]["quiz_count"] == 1
+    assert me.json()["data"]["correct_count"] == 4
+    assert me.json()["data"]["average_accuracy"] == 80
+    history = await client.get("/api/v1/users/quizzes", headers=headers)
+    assert history.status_code == 200
+    assert history.json()["data"]["total"] == 1
 
-async def test_report_generate_duplicate_quiz_id_silently_ignored(
+
+async def test_report_generate_duplicate_quiz_id_returns_existing_without_llm(
     client, db_session, monkeypatch
 ):
     user = await make_user(db_session)
     await make_quiz_session(db_session, "quiz_0123456789ab", user.id)
     output = make_report_output()
+    llm_calls = 0
 
     async def fake_generate_report(**kwargs):
+        nonlocal llm_calls
+        llm_calls += 1
         return output
 
     monkeypatch.setattr(report_service, "generate_report", fake_generate_report)
@@ -228,6 +248,7 @@ async def test_report_generate_duplicate_quiz_id_silently_ignored(
     assert first.status_code == 200
     assert second.status_code == 200
     assert second.json()["data"] == output.model_dump()
+    assert llm_calls == 1
 
     records = (await db_session.execute(select(AnswerRecordModel))).scalars().all()
     reports = (await db_session.execute(select(Report))).scalars().all()
@@ -270,7 +291,7 @@ async def test_report_generate_invalid_or_admin_token_treated_as_guest(
 async def test_report_generate_persist_failure_still_returns_success(
     client, db_session, monkeypatch
 ):
-    """token 合法但 users 无对应行（外键失败）：落库失败静默，不影响报告响应。"""
+    """token 合法但 users 无对应行（无归属会话）：落库失败静默，不影响报告响应。"""
     output = make_report_output()
 
     async def fake_generate_report(**kwargs):
@@ -290,6 +311,172 @@ async def test_report_generate_persist_failure_still_returns_success(
     reports = (await db_session.execute(select(Report))).scalars().all()
     assert records == []
     assert reports == []
+
+
+async def test_report_generate_xp_failure_rolls_back_all_writes(
+    client, db_session, monkeypatch
+):
+    """报告写库或 XP 结算失败时，整组回滚，不留下 answer_records / reports / XP 部分数据。"""
+    user = await make_user(db_session)
+    await make_quiz_session(db_session, "quiz_0123456789ab", user.id)
+    output = make_report_output()
+
+    async def fake_generate_report(**kwargs):
+        return output
+
+    async def failing_add_xp(*args, **kwargs):
+        raise RuntimeError("模拟 XP 写入失败")
+
+    monkeypatch.setattr(report_service, "generate_report", fake_generate_report)
+    monkeypatch.setattr(
+        report_repository.user_repository, "add_user_xp_pending", failing_add_xp
+    )
+
+    response = await client.post(
+        "/api/v1/report/generate",
+        json=make_payload(),
+        headers={"Authorization": f"Bearer {create_user_token(user.id)}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"] == output.model_dump()
+    records = (await db_session.execute(select(AnswerRecordModel))).scalars().all()
+    reports = (await db_session.execute(select(Report))).scalars().all()
+    assert records == []
+    assert reports == []
+    await db_session.refresh(user)
+    assert user.total_xp == 0
+
+
+async def test_report_generate_heals_missing_report_for_existing_answer_record(
+    client, db_session, monkeypatch
+):
+    """历史残留：已有 answer_records 但缺 reports，重试应补齐报告并只加一次 XP。"""
+    user = await make_user(db_session)
+    await make_quiz_session(db_session, "quiz_0123456789ab", user.id)
+    db_session.add(
+        AnswerRecordModel(
+            quiz_id="quiz_0123456789ab",
+            user_id=user.id,
+            records_json=make_answer_records(),
+            total_questions=5,
+            correct_count=4,
+            accuracy=80,
+        )
+    )
+    await db_session.commit()
+    output = make_report_output()
+
+    async def fake_generate_report(**kwargs):
+        return output
+
+    monkeypatch.setattr(report_service, "generate_report", fake_generate_report)
+
+    response = await client.post(
+        "/api/v1/report/generate",
+        json=make_payload(),
+        headers={"Authorization": f"Bearer {create_user_token(user.id)}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"] == output.model_dump()
+    records = (await db_session.execute(select(AnswerRecordModel))).scalars().all()
+    reports = (await db_session.execute(select(Report))).scalars().all()
+    assert len(records) == 1
+    assert len(reports) == 1
+    await db_session.refresh(user)
+    assert user.total_xp == 10 + 4 * 2
+
+
+async def test_report_generate_cross_user_isolation(
+    client, db_session, monkeypatch
+):
+    """他人已完成同一 quiz_id 时：不返回他人报告、不覆盖数据、不重复加 XP。"""
+    user_a = await make_user(db_session, openid="report-openid-a")
+    user_b = await make_user(db_session, openid="report-openid-b")
+    await make_quiz_session(db_session, "quiz_0123456789ab", user_a.id)
+    output_a = make_report_output()
+    output_b = make_report_output().model_copy(update={"share_quote": "B 自己生成的报告"})
+    outputs = [output_a, output_b]
+
+    async def fake_generate_report(**kwargs):
+        # 两次调用返回不同结果，用以确认 user_b 没有拿到 user_a 的已存报告
+        return outputs.pop(0)
+
+    monkeypatch.setattr(report_service, "generate_report", fake_generate_report)
+
+    first = await client.post(
+        "/api/v1/report/generate",
+        json=make_payload(),
+        headers={"Authorization": f"Bearer {create_user_token(user_a.id)}"},
+    )
+    assert first.status_code == 200
+    second = await client.post(
+        "/api/v1/report/generate",
+        json=make_payload(),
+        headers={"Authorization": f"Bearer {create_user_token(user_b.id)}"},
+    )
+    assert second.status_code == 200
+    assert second.json()["data"]["share_quote"] == "B 自己生成的报告"
+
+    await db_session.refresh(user_a)
+    await db_session.refresh(user_b)
+    assert user_a.total_xp == 10 + 4 * 2
+    assert user_b.total_xp == 0
+    records = (await db_session.execute(select(AnswerRecordModel))).scalars().all()
+    reports = (await db_session.execute(select(Report))).scalars().all()
+    assert len(records) == 1
+    assert len(reports) == 1
+    assert reports[0].user_id == user_a.id
+
+
+async def test_report_generate_concurrent_same_quiz_only_awards_xp_once(
+    client, db_session, monkeypatch
+):
+    """并发提交同一 quiz_id：仅一次落库与 XP 结算，两个响应均为有效报告。"""
+    user = await make_user(db_session)
+    user_id = user.id
+    await make_quiz_session(db_session, "quiz_0123456789ab", user_id)
+    output = make_report_output()
+    llm_started = 0
+    both_started = asyncio.Event()
+
+    async def fake_generate_report(**kwargs):
+        nonlocal llm_started
+        llm_started += 1
+        if llm_started == 2:
+            both_started.set()
+        await asyncio.wait_for(both_started.wait(), timeout=5)
+        return output
+
+    monkeypatch.setattr(report_service, "generate_report", fake_generate_report)
+    source_url = make_url(settings.database_url)
+    test_url = source_url.set(database=f"{source_url.database}_test")
+    engine = create_async_engine(test_url, future=True)
+    req = ReportGenerateRequest.model_validate(make_payload())
+
+    async def submit_once():
+        async with AsyncSession(bind=engine, expire_on_commit=False) as session:
+            return await report_service.handle_report_generate(
+                session, req, user_id=user_id
+            )
+
+    try:
+        results = await asyncio.gather(submit_once(), submit_once())
+    finally:
+        await engine.dispose()
+
+    assert llm_started == 2
+    assert [result.model_dump() for result in results] == [
+        output.model_dump(),
+        output.model_dump(),
+    ]
+    records = (await db_session.execute(select(AnswerRecordModel))).scalars().all()
+    reports = (await db_session.execute(select(Report))).scalars().all()
+    assert len(records) == 1
+    assert len(reports) == 1
+    await db_session.refresh(user)
+    assert user.total_xp == 10 + 4 * 2
 
 
 async def test_report_generate_empty_answer_records_allowed(

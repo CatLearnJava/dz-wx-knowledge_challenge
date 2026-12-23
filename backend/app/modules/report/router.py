@@ -20,9 +20,10 @@ router = APIRouter(prefix="/report", tags=["report"])
     summary="生成 AI 复盘报告",
     description=(
         "根据闯关题目与答题记录生成结构化复盘报告，返回统一包装的报告字段（均为纯文本）。\n\n"
-        "- 携带合法小程序用户 token（`aud=miniapp`）时落库 `answer_records`、`reports` 并累加 XP"
+        "- 携带合法小程序用户 token（`aud=miniapp`）时在单事务内落库 `answer_records`、`reports` 并累加 XP"
         "（`10 + 答对题数 * 2`）；无 token / 无效 token / 管理员 token 按游客处理不落库；\n"
-        "- 落库失败或同一 `quiz_id` 重复提交时静默忽略落库失败，仍返回 HTTP 200 报告；\n"
+        "- 同一用户重复提交同一 `quiz_id` 时直接返回已落库报告，不重复调用 LLM、不重复加 XP；\n"
+        "- 落库任意步骤失败整组回滚（不留部分数据），仍静默返回 HTTP 200 报告；\n"
         "- 请求参数校验失败：HTTP 422 / code 4220；LLM 调用或解析失败：HTTP 500 / code 5004。"
     ),
 )

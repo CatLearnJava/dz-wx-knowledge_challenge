@@ -88,11 +88,16 @@ async def update_user_profile(
     await session.commit()
 
 
-async def add_user_xp(session: AsyncSession, user_id: int, xp: int) -> None:
+async def add_user_xp_pending(session: AsyncSession, user_id: int, xp: int) -> None:
+    """在调用方事务内原子累加 XP，不 commit；供需要单事务编排的链路复用。"""
     # 原子自增，避免读-改-写在并发下丢更新
     await session.execute(
         update(User).where(User.id == user_id).values(total_xp=User.total_xp + xp)
     )
+
+
+async def add_user_xp(session: AsyncSession, user_id: int, xp: int) -> None:
+    await add_user_xp_pending(session, user_id, xp)
     await session.commit()
 
 
