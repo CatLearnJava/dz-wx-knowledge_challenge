@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import { isLoggedIn } from '../../services/api'
 import { useTheme } from '../../composables/useTheme'
 import { useUserInfo } from '../../composables/useUserInfo'
 import { getHistoryList, type LocalHistoryItem } from '../../utils/quiz-history'
@@ -85,7 +86,10 @@ function handleRecordClick(item: LocalHistoryItem) {
       <!-- 经验值 -->
       <view class="xp-card">
         <text class="xp-card__label">经验值</text>
-        <xp-pill :label="userInfo.total_xp" />
+        <xp-pill v-if="isLoggedIn" :label="userInfo.total_xp" />
+        <view v-else class="guest-pill">
+          <text>游客模式 · 不累计经验</text>
+        </view>
       </view>
 
       <!-- 我的知识库入口占位 -->

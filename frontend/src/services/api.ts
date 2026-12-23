@@ -7,6 +7,8 @@
  * - 登录模块通过 token 存取函数维护登录态。
  */
 
+import { computed, ref } from 'vue'
+
 export interface ApiResponse<T> {
   code: number
   message: string
@@ -33,20 +35,42 @@ const BASE_URL = (
 
 const TOKEN_KEY = 'token'
 
-/* ---- 通用 token 存取 ---- */
+/* ---- 通用 token 存取（响应式登录态，供页面区分游客/登录显示） ---- */
+
+const tokenState = ref('')
+let tokenLoaded = false
+
+function loadTokenFromStorage(): string {
+  if (!tokenLoaded) {
+    tokenLoaded = true
+    try {
+      const stored = uni.getStorageSync(TOKEN_KEY)
+      tokenState.value = typeof stored === 'string' ? stored : ''
+    } catch {
+      tokenState.value = ''
+    }
+  }
+  return tokenState.value
+}
 
 export function getToken(): string {
-  const token = uni.getStorageSync(TOKEN_KEY)
-  return typeof token === 'string' ? token : ''
+  return loadTokenFromStorage()
 }
 
 export function setToken(token: string): void {
+  tokenLoaded = true
+  tokenState.value = token
   uni.setStorageSync(TOKEN_KEY, token)
 }
 
 export function clearToken(): void {
+  tokenLoaded = true
+  tokenState.value = ''
   uni.removeStorageSync(TOKEN_KEY)
 }
+
+/** 是否处于登录态（有 token）；游客态下不应展示经验值奖励 */
+export const isLoggedIn = computed(() => Boolean(loadTokenFromStorage()))
 
 /* ---- 通用请求封装 ---- */
 

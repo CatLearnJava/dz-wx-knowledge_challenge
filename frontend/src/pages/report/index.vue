@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { waitForLogin } from '../../services/modules/auth'
+import { isLoggedIn } from '../../services/api'
 import {
   generateReport,
   type ReportGenerateResponse,
@@ -35,6 +36,8 @@ const canRetry = ref(false)
 const report = ref<ReportGenerateResponse | null>(null)
 const quizData = ref<QuizGenerateResponse | null>(null)
 const answerRecords = ref<AnswerRecord[]>([])
+// 本次报告是否在登录态生成并结算了 XP；游客态或旧缓存无此标记时不展示加经验
+const xpRewarded = ref(false)
 
 const questions = computed<Question[]>(() => quizData.value?.questions ?? [])
 const totalCount = computed(
@@ -46,6 +49,9 @@ const correctCount = computed(
 const wrongCount = computed(() => Math.max(0, totalCount.value - correctCount.value))
 // 与后端 XP 规则一致：10 + 答对题数 * 2
 const gainXp = computed(() => 10 + correctCount.value * 2)
+const xpUnsettledLabel = computed(() =>
+  isLoggedIn.value ? '本局未结算经验' : '游客模式 · 不累计经验',
+)
 
 const displayAccuracy = computed(() => {
   const value = report.value?.accuracy
@@ -120,6 +126,7 @@ onLoad((options) => {
     loadedQuiz = item.quizData
     loadedRecords = item.answerRecords
     cachedReport = item.report
+    xpRewarded.value = Boolean(item.xpRewarded)
   } else {
     loadedQuiz = readStorage<QuizGenerateResponse>(CURRENT_QUIZ_KEY)
     loadedRecords = readStorage<AnswerRecord[]>(ANSWER_RECORDS_KEY)
@@ -155,6 +162,7 @@ async function fetchReport() {
   try {
     // 等待启动时自动 mock 登录完成，让请求带上 token 走登录态落库与 XP 结算
     await waitForLogin()
+    const loggedIn = isLoggedIn.value
     const data = await generateReport({
       quiz_id: quizData.value.quiz_id,
       topic: quizData.value.title,
@@ -162,11 +170,13 @@ async function fetchReport() {
       answer_records: answerRecords.value,
     })
     report.value = data
-    // 回填本地历史并刷新用户 XP 缓存（游客态静默忽略）
+    xpRewarded.value = loggedIn
+    // 回填本地历史并刷新用户 XP 缓存（游客态不结算，也不展示加经验）
     saveHistoryEntry({
       quizData: quizData.value,
       answerRecords: answerRecords.value,
       report: data,
+      xpRewarded: loggedIn,
     })
     void refreshUserInfo()
   } catch (err) {
@@ -222,7 +232,10 @@ function handleBackHome() {
       <template v-else-if="report">
         <view class="topic-bar">
           <text class="topic-bar__title">{{ quizData?.title }}</text>
-          <xp-pill :label="`+${gainXp} XP`" :with-star="false" />
+          <xp-pill v-if="xpRewarded" :label="`+${gainXp} XP`" :with-star="false" />
+          <view v-else class="guest-pill">
+            <text>{{ xpUnsettledLabel }}</text>
+          </view>
         </view>
 
         <view class="report-title-row">

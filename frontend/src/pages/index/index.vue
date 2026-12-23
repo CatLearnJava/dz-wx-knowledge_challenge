@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { onShow, onUnload } from '@dcloudio/uni-app'
 import { waitForLogin } from '../../services/modules/auth'
+import { isLoggedIn } from '../../services/api'
 import {
   generateQuiz,
   type Difficulty,
@@ -146,7 +147,10 @@ function handleHistoryClick(item: LocalHistoryItem) {
           </view>
           <text class="greeting-bar__hello">你好，{{ nickname }}</text>
         </view>
-        <xp-pill :label="userInfo.total_xp" />
+        <xp-pill v-if="isLoggedIn" :label="userInfo.total_xp" />
+        <view v-else class="guest-pill">
+          <text>游客模式</text>
+        </view>
       </view>
 
       <text class="page-title">今天想闯哪一关？</text>

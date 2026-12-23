@@ -6,6 +6,7 @@ import type {
   Question,
   QuizGenerateResponse,
 } from '../../services/modules/quiz'
+import { isLoggedIn } from '../../services/api'
 import { saveHistoryEntry } from '../../utils/quiz-history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserInfo } from '../../composables/useUserInfo'
@@ -185,7 +186,10 @@ function getOptionState(key: string): OptionState {
         :correct="correctCount"
       >
         <template #right>
-          <xp-pill :label="userInfo.total_xp" />
+          <xp-pill v-if="isLoggedIn" :label="userInfo.total_xp" />
+          <view v-else class="guest-pill">
+            <text>游客模式</text>
+          </view>
         </template>
       </quiz-progress>
 
@@ -216,6 +220,7 @@ function getOptionState(key: string): OptionState {
         <answer-feedback
           :correct="isCurrentCorrect"
           :explanation="currentQuestion.explanation"
+          :show-xp="isLoggedIn"
         />
 
         <view class="action-row">

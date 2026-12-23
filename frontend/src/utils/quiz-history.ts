@@ -27,12 +27,15 @@ export interface LocalHistoryItem {
   quizData: QuizGenerateResponse
   answerRecords: AnswerRecord[]
   report?: ReportGenerateResponse
+  /** 本次报告是否在登录态生成并结算了 XP（游客态为 false，不展示加经验） */
+  xpRewarded?: boolean
 }
 
 export interface SaveHistoryInput {
   quizData: QuizGenerateResponse
   answerRecords: AnswerRecord[]
   report?: ReportGenerateResponse
+  xpRewarded?: boolean
 }
 
 function isHistoryItem(value: unknown): value is LocalHistoryItem {
@@ -103,6 +106,7 @@ export function saveHistoryEntry(input: SaveHistoryInput): LocalHistoryItem {
     quizData: input.quizData,
     answerRecords: input.answerRecords,
     report: input.report ?? existing?.report,
+    xpRewarded: input.xpRewarded ?? existing?.xpRewarded ?? false,
   }
 
   const nextList = [

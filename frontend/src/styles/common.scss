@@ -60,6 +60,21 @@
   opacity: 0.82;
 }
 
+.guest-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 52rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: 24rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .empty-block {
   display: flex;
   flex-direction: column;

@@ -1,16 +1,20 @@
 <script setup lang="ts">
-// 答题结果反馈：结果条（答对/答错 + 经验值）+ 解析卡
-defineProps<{
-  correct: boolean
-  explanation: string
-}>()
+// 答题结果反馈：结果条（答对/答错 + 经验值）+ 解析卡；游客态不展示加经验
+withDefaults(
+  defineProps<{
+    correct: boolean
+    explanation: string
+    showXp?: boolean
+  }>(),
+  { showXp: true },
+)
 </script>
 
 <template>
   <view class="answer-feedback">
     <view class="answer-feedback__bar" :class="correct ? 'is-correct' : 'is-wrong'">
       <text class="answer-feedback__result">{{ correct ? '✓ 答对啦' : '✕ 答错了' }}</text>
-      <text class="answer-feedback__xp">{{ correct ? '+2 经验值' : '+0 经验值' }}</text>
+      <text v-if="showXp" class="answer-feedback__xp">{{ correct ? '+2 经验值' : '+0 经验值' }}</text>
     </view>
     <view class="answer-feedback__explain">
       <text class="answer-feedback__explain-title">解析：</text>
