@@ -78,6 +78,10 @@ function stopLoadingTips() {
 
 onShow(() => {
   applyNativeTheme()
+  // 回到首页时清理可能残留的未完成闯关缓存（异常退出/被系统回收等场景的兜底）
+  uni.removeStorageSync(CURRENT_QUIZ_KEY)
+  uni.removeStorageSync(ANSWER_RECORDS_KEY)
+  uni.removeStorageSync(CURRENT_QUIZ_SETTINGS_KEY)
   void refreshUserInfo()
   historyList.value = getHistoryList()
 })

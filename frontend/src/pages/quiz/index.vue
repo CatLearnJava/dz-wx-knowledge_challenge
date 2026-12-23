@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import type {
   AnswerRecord,
   Question,
@@ -53,6 +53,20 @@ const correctCount = computed(
 onShow(() => {
   applyNativeTheme()
   void refreshUserInfo()
+})
+
+// 未完成全部题目就退出时：放弃本次闯关并清理当前轮次缓存（不写历史、不生成报告、不结算 XP）
+onUnload(() => {
+  const answeredCount = Object.keys(records.value).length
+  const completed =
+    Boolean(quizData.value) &&
+    totalQuestions.value > 0 &&
+    answeredCount >= totalQuestions.value
+  if (!completed) {
+    uni.removeStorageSync(CURRENT_QUIZ_KEY)
+    uni.removeStorageSync(ANSWER_RECORDS_KEY)
+    uni.removeStorageSync(CURRENT_QUIZ_SETTINGS_KEY)
+  }
 })
 
 onLoad((options) => {
