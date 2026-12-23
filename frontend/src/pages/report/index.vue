@@ -1,40 +1,85 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { waitForLogin } from '../../services/modules/auth'
-import type { AnswerRecord, QuizGenerateResponse } from '../../services/modules/quiz'
 import {
   generateReport,
   type ReportGenerateResponse,
 } from '../../services/modules/report'
+import type {
+  AnswerRecord,
+  Question,
+  QuizGenerateResponse,
+} from '../../services/modules/quiz'
+import {
+  getHistoryByQuizId,
+  saveHistoryEntry,
+} from '../../utils/quiz-history'
+import { useTheme } from '../../composables/useTheme'
+import { useUserInfo } from '../../composables/useUserInfo'
+import AccuracyRing from '../../components/accuracy-ring/accuracy-ring.vue'
+import ReportSectionCard from '../../components/report-section-card/report-section-card.vue'
+import XpPill from '../../components/xp-pill/xp-pill.vue'
 
-// 极简报告页（验证 T08 报告接口用）：读取闯关页保存的题目与答题记录，调用 /report/generate 并按字段渲染
+// 通关报告页：支持从闯关页（current* 存储）或本地历史记录（?quiz_id=xxx）进入；
+// 命中本地缓存 report 时直接展示，不重复调用 LLM。
 const CURRENT_QUIZ_KEY = 'currentQuizData'
 const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
 
+const { themeClass, applyNativeTheme } = useTheme()
+const { refreshUserInfo } = useUserInfo()
+
 const loading = ref(false)
 const errorMessage = ref('')
+const canRetry = ref(false)
 const report = ref<ReportGenerateResponse | null>(null)
 const quizData = ref<QuizGenerateResponse | null>(null)
 const answerRecords = ref<AnswerRecord[]>([])
 
-// 保存本次请求上下文，失败后可重试；“重新生成”也复用同一份数据（可验证重复提交静默语义）
-let pendingRequest: {
-  quizId: string
-  topic: string
-  questions: QuizGenerateResponse['questions']
-  answerRecords: AnswerRecord[]
-} | null = null
-
-const totalCount = computed(() => answerRecords.value.length)
+const questions = computed<Question[]>(() => quizData.value?.questions ?? [])
+const totalCount = computed(
+  () => answerRecords.value.length || questions.value.length,
+)
 const correctCount = computed(
   () => answerRecords.value.filter((record) => record.is_correct).length,
 )
-const localAccuracy = computed(() =>
-  totalCount.value > 0
-    ? Math.round((correctCount.value / totalCount.value) * 100)
-    : 0,
+const wrongCount = computed(() => Math.max(0, totalCount.value - correctCount.value))
+// 与后端 XP 规则一致：10 + 答对题数 * 2
+const gainXp = computed(() => 10 + correctCount.value * 2)
+
+const displayAccuracy = computed(() => {
+  const value = report.value?.accuracy
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.min(100, Math.max(0, Math.round(value)))
+  }
+  if (totalCount.value > 0) {
+    return Math.round((correctCount.value / totalCount.value) * 100)
+  }
+  return 0
+})
+
+const isSteady = computed(() => displayAccuracy.value >= 60)
+const reportTitle = computed(() =>
+  isSteady.value ? '你这局学得很稳' : '有进步空间，加油！',
 )
+const reportTitleEmoji = computed(() => (isSteady.value ? '👍' : '📚'))
+const masteryText = computed(() => {
+  const firstParagraph = report.value?.three_line_summary?.[0]
+  return firstParagraph || '继续巩固知识点，稳扎稳打。'
+})
+
+const reviewItems = computed(() => {
+  const recordMap = new Map(
+    answerRecords.value.map((record) => [record.question_id, record]),
+  )
+  return questions.value.map((question, index) => ({
+    id: question.id,
+    order: index + 1,
+    stem: question.stem,
+    explanation: question.explanation,
+    isCorrect: recordMap.get(question.id)?.is_correct ?? false,
+  }))
+})
 
 function readStorage<T>(key: string): T | null {
   try {
@@ -51,46 +96,83 @@ function readStorage<T>(key: string): T | null {
   return null
 }
 
-onLoad(() => {
-  const quiz = readStorage<QuizGenerateResponse>(CURRENT_QUIZ_KEY)
-  const records = readStorage<AnswerRecord[]>(ANSWER_RECORDS_KEY)
+onShow(() => {
+  applyNativeTheme()
+  void refreshUserInfo()
+})
 
-  if (!quiz || !Array.isArray(quiz.questions) || quiz.questions.length === 0) {
-    errorMessage.value = '缺少题目数据，请先完成一次闯关'
-    return
-  }
-  if (!Array.isArray(records) || records.length === 0) {
-    errorMessage.value = '缺少答题记录，请先完成一次闯关'
-    return
+onLoad((options) => {
+  const routeQuizId =
+    typeof options?.quiz_id === 'string' && options.quiz_id
+      ? decodeURIComponent(options.quiz_id)
+      : ''
+
+  let loadedQuiz: QuizGenerateResponse | null = null
+  let loadedRecords: AnswerRecord[] | null = null
+  let cachedReport: ReportGenerateResponse | undefined
+
+  if (routeQuizId) {
+    const item = getHistoryByQuizId(routeQuizId)
+    if (!item) {
+      errorMessage.value = '未找到该次闯关记录，请返回首页重试'
+      return
+    }
+    loadedQuiz = item.quizData
+    loadedRecords = item.answerRecords
+    cachedReport = item.report
+  } else {
+    loadedQuiz = readStorage<QuizGenerateResponse>(CURRENT_QUIZ_KEY)
+    loadedRecords = readStorage<AnswerRecord[]>(ANSWER_RECORDS_KEY)
+    if (
+      !loadedQuiz ||
+      !Array.isArray(loadedQuiz.questions) ||
+      loadedQuiz.questions.length === 0
+    ) {
+      errorMessage.value = '缺少题目数据，请先完成一次闯关'
+      return
+    }
+    if (!Array.isArray(loadedRecords) || loadedRecords.length === 0) {
+      errorMessage.value = '缺少答题记录，请先完成一次闯关'
+      return
+    }
   }
 
-  quizData.value = quiz
-  answerRecords.value = records
-  pendingRequest = {
-    quizId: quiz.quiz_id,
-    topic: quiz.title,
-    questions: quiz.questions,
-    answerRecords: records,
+  quizData.value = loadedQuiz
+  answerRecords.value = loadedRecords
+
+  if (cachedReport) {
+    report.value = cachedReport
+    return
   }
   void fetchReport()
 })
 
 async function fetchReport() {
-  if (!pendingRequest || loading.value) return
+  if (!quizData.value || answerRecords.value.length === 0 || loading.value) return
   loading.value = true
   errorMessage.value = ''
+  canRetry.value = false
   try {
     // 等待启动时自动 mock 登录完成，让请求带上 token 走登录态落库与 XP 结算
     await waitForLogin()
-    report.value = await generateReport({
-      quiz_id: pendingRequest.quizId,
-      topic: pendingRequest.topic,
-      questions: pendingRequest.questions,
-      answer_records: pendingRequest.answerRecords,
+    const data = await generateReport({
+      quiz_id: quizData.value.quiz_id,
+      topic: quizData.value.title,
+      questions: quizData.value.questions,
+      answer_records: answerRecords.value,
     })
+    report.value = data
+    // 回填本地历史并刷新用户 XP 缓存（游客态静默忽略）
+    saveHistoryEntry({
+      quizData: quizData.value,
+      answerRecords: answerRecords.value,
+      report: data,
+    })
+    void refreshUserInfo()
   } catch (err) {
-    report.value = null
-    errorMessage.value = err instanceof Error ? err.message : '报告生成失败，请稍后重试'
+    errorMessage.value =
+      err instanceof Error ? err.message : '报告生成失败，请稍后重试'
+    canRetry.value = true
   } finally {
     loading.value = false
   }
@@ -100,164 +182,195 @@ function handleRetry() {
   void fetchReport()
 }
 
+function handleAgain() {
+  // 再来一组：清空当前轮次数据并回到首页
+  uni.removeStorageSync(CURRENT_QUIZ_KEY)
+  uni.removeStorageSync(ANSWER_RECORDS_KEY)
+  uni.reLaunch({ url: '/pages/index/index' })
+}
+
 function handleBackHome() {
   uni.reLaunch({ url: '/pages/index/index' })
 }
 </script>
 
 <template>
-  <view class="report-page">
-    <view v-if="quizData" class="quiz-summary">
-      <text class="quiz-title">{{ quizData.title }}</text>
-      <text class="quiz-meta">
-        答对 {{ correctCount }} / {{ totalCount }} 题 · 本地正确率 {{ localAccuracy }}%
-      </text>
-    </view>
-
-    <!-- 生成中 -->
-    <view v-if="loading" class="state-card">
-      <text class="state-title">AI 正在生成复盘报告...</text>
-      <text class="state-desc">通常需要几秒钟，请稍候</text>
-    </view>
-
-    <!-- 失败态（含缺少数据 / 接口报错） -->
-    <view v-else-if="errorMessage" class="state-card">
-      <text class="state-title state-error">{{ errorMessage }}</text>
-      <view v-if="pendingRequest" class="btn-primary state-btn" @click="handleRetry">
-        <text>重新生成</text>
-      </view>
-      <view class="btn-secondary state-btn" @click="handleBackHome">
-        <text>返回首页</text>
-      </view>
-    </view>
-
-    <!-- 报告结果：按字段纯文本渲染 -->
-    <template v-else-if="report">
-      <view class="success-badge">
-        <text>报告生成成功</text>
+  <view class="page-root report-page" :class="themeClass">
+    <view
+      class="page-container report-content"
+      :class="{ 'with-bottom-bar': !loading && !errorMessage && report }"
+    >
+      <!-- 生成中 -->
+      <view v-if="loading" class="state-card">
+        <text class="state-emoji">🧠</text>
+        <text class="state-title">AI 正在生成复盘报告...</text>
+        <text class="state-desc">先看结果，再看错因，最后给你下一步建议。</text>
       </view>
 
-      <view class="card">
-        <text class="card-title">掌握度</text>
-        <text class="accuracy-value">{{ report.accuracy }}%</text>
-      </view>
-
-      <view class="card">
-        <text class="card-title">掌握较好的知识点</text>
-        <text v-if="report.mastered_points.length === 0" class="empty-line">
-          暂无
-        </text>
-        <text
-          v-for="(point, index) in report.mastered_points"
-          :key="`mastered-${index}`"
-          class="line-item"
-        >
-          {{ index + 1 }}. {{ point }}
-        </text>
-      </view>
-
-      <view class="card">
-        <text class="card-title">薄弱知识点</text>
-        <text v-if="report.weak_points.length === 0" class="empty-line">暂无</text>
-        <text
-          v-for="(point, index) in report.weak_points"
-          :key="`weak-${index}`"
-          class="line-item"
-        >
-          {{ index + 1 }}. {{ point }}
-        </text>
-      </view>
-
-      <view class="card">
-        <text class="card-title">知识总结</text>
-        <text
-          v-for="(line, index) in report.three_line_summary"
-          :key="`summary-${index}`"
-          class="line-item"
-        >
-          {{ line }}
-        </text>
-      </view>
-
-      <view class="card">
-        <text class="card-title">建议</text>
-        <text v-if="report.advice.length === 0" class="empty-line">暂无</text>
-        <text
-          v-for="(item, index) in report.advice"
-          :key="`advice-${index}`"
-          class="line-item"
-        >
-          {{ item }}
-        </text>
-      </view>
-
-      <view class="card">
-        <text class="card-title">分享金句</text>
-        <text class="quote-text">{{ report.share_quote }}</text>
-      </view>
-
-      <view class="action-row">
-        <view class="btn-primary action-btn" @click="handleRetry">
-          <text>重新生成</text>
+      <!-- 失败 / 缺少数据 -->
+      <view v-else-if="errorMessage" class="state-card">
+        <text class="state-title state-error">{{ errorMessage }}</text>
+        <view v-if="canRetry" class="btn-primary state-btn" @click="handleRetry">
+          <text>重试</text>
         </view>
-        <view class="btn-secondary action-btn" @click="handleBackHome">
+        <view class="btn-secondary state-btn" @click="handleBackHome">
           <text>返回首页</text>
         </view>
       </view>
-    </template>
+
+      <!-- 报告内容 -->
+      <template v-else-if="report">
+        <view class="topic-bar">
+          <text class="topic-bar__title">{{ quizData?.title }}</text>
+          <xp-pill :label="`+${gainXp} XP`" :with-star="false" />
+        </view>
+
+        <view class="report-title-row">
+          <text class="report-title-emoji">{{ reportTitleEmoji }}</text>
+          <text class="report-title">{{ reportTitle }}</text>
+        </view>
+        <text class="report-subtitle">先看结果，再看错因，最后给你下一步建议。</text>
+
+        <view class="stat-row">
+          <view class="stat-pill is-correct">
+            <text>✓ 答对 {{ correctCount }} 题</text>
+          </view>
+          <view class="stat-pill is-wrong">
+            <text>✗ 答错 {{ wrongCount }} 题</text>
+          </view>
+        </view>
+
+        <report-section-card title="⏱ 掌握度">
+          <view class="mastery">
+            <accuracy-ring :value="displayAccuracy" />
+            <view class="mastery__detail">
+              <text class="mastery__text">{{ masteryText }}</text>
+              <view class="mastery__bar">
+                <view
+                  class="mastery__fill"
+                  :style="{ width: `${displayAccuracy}%` }"
+                />
+              </view>
+            </view>
+          </view>
+        </report-section-card>
+
+        <report-section-card :title="`⚠️ 最该补的 ${report.weak_points.length} 点`">
+          <text v-if="report.weak_points.length === 0" class="body-text">
+            暂无薄弱知识点，继续保持～
+          </text>
+          <text
+            v-for="(point, index) in report.weak_points"
+            :key="`weak-${index}`"
+            class="list-item"
+          >
+            {{ index + 1 }}. {{ point }}
+          </text>
+        </report-section-card>
+
+        <report-section-card title="📝 知识总结">
+          <text
+            v-for="(line, index) in report.three_line_summary"
+            :key="`summary-${index}`"
+            class="paragraph"
+          >
+            {{ line }}
+          </text>
+        </report-section-card>
+
+        <report-section-card title="💡 建议">
+          <text v-if="report.advice.length === 0" class="body-text">暂无建议</text>
+          <view
+            v-for="(item, index) in report.advice"
+            :key="`advice-${index}`"
+            class="advice-item"
+          >
+            <text class="advice-dot">•</text>
+            <text class="advice-text">{{ item }}</text>
+          </view>
+        </report-section-card>
+
+        <report-section-card title="✨ 分享金句">
+          <text class="quote-text">{{ report.share_quote }}</text>
+        </report-section-card>
+
+        <report-section-card title="📖 题目回顾">
+          <view
+            v-for="item in reviewItems"
+            :key="item.id"
+            class="review-item"
+          >
+            <text class="review-stem">{{ item.order }}. {{ item.stem }}</text>
+            <text
+              class="review-result"
+              :class="item.isCorrect ? 'is-correct' : 'is-wrong'"
+            >
+              {{ item.isCorrect ? '✓ 答对了' : '✗ 答错了' }}
+            </text>
+            <text class="review-explain">{{ item.explanation }}</text>
+          </view>
+        </report-section-card>
+      </template>
+    </view>
+
+    <!-- 底部固定操作 -->
+    <view
+      v-if="!loading && !errorMessage && report"
+      class="bottom-bar"
+    >
+      <view class="btn-primary bottom-btn" @click="handleAgain">
+        <text>再来一组</text>
+      </view>
+      <view class="btn-secondary bottom-btn" @click="handleBackHome">
+        <text>返回首页</text>
+      </view>
+    </view>
   </view>
 </template>
 
 <style lang="scss" scoped>
 .report-page {
   min-height: 100vh;
-  padding: 32rpx 32rpx 64rpx;
-  box-sizing: border-box;
 }
 
-.quiz-summary {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 24rpx;
-}
-
-.quiz-title {
-  font-size: 36rpx;
-  font-weight: 700;
-  color: #2b2118;
-  margin-bottom: 8rpx;
-}
-
-.quiz-meta {
-  font-size: 26rpx;
-  color: #8a7a6b;
+.report-content.with-bottom-bar {
+  padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
 }
 
 .state-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 64rpx 32rpx;
-  background-color: #fffbf8;
-  border-radius: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(95, 62, 28, 0.06);
+  padding: 88rpx 32rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.state-emoji {
+  font-size: 72rpx;
+  margin-bottom: 20rpx;
 }
 
 .state-title {
-  font-size: 30rpx;
-  color: #2b2118;
-  margin-bottom: 12rpx;
-}
-
-.state-error {
-  color: #d64545;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--color-text);
   text-align: center;
   line-height: 1.5;
 }
 
+.state-error {
+  color: var(--color-danger-text);
+}
+
 .state-desc {
-  font-size: 24rpx;
-  color: #a49380;
+  margin-top: 14rpx;
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  text-align: center;
 }
 
 .state-btn {
@@ -265,88 +378,229 @@ function handleBackHome() {
   margin-top: 24rpx;
 }
 
-.success-badge {
-  display: inline-flex;
-  padding: 8rpx 24rpx;
-  margin-bottom: 20rpx;
-  border-radius: 999rpx;
-  background-color: #eef8f1;
-  color: #3f9c5a;
-  font-size: 24rpx;
-}
-
-.card {
+.topic-bar {
   display: flex;
-  flex-direction: column;
-  padding: 28rpx;
-  margin-bottom: 20rpx;
-  background-color: #fffbf8;
-  border-radius: 20rpx;
-  box-shadow: 0 8rpx 24rpx rgba(95, 62, 28, 0.06);
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 24rpx;
+  margin-bottom: 28rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
-.card-title {
+.topic-bar__title {
+  flex: 1;
+  margin-right: 16rpx;
   font-size: 28rpx;
   font-weight: 600;
-  color: #6b5a48;
-  margin-bottom: 16rpx;
+  color: var(--color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.accuracy-value {
-  font-size: 64rpx;
-  font-weight: 700;
-  color: #df5f1f;
+.report-title-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12rpx;
 }
 
-.line-item {
+.report-title-emoji {
+  margin-right: 12rpx;
+  font-size: 46rpx;
+  line-height: 1;
+}
+
+.report-title {
+  font-size: 48rpx;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--color-text);
+}
+
+.report-subtitle {
   display: block;
-  font-size: 28rpx;
-  line-height: 1.7;
-  color: #2b2118;
+  margin-bottom: 22rpx;
+  font-size: 26rpx;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
 }
 
-.empty-line {
-  font-size: 26rpx;
-  color: #a49380;
+.stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 20rpx;
+}
+
+.stat-pill {
+  padding: 10rpx 22rpx;
+  margin: 0 16rpx 12rpx 0;
+  border-radius: var(--radius-pill);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.stat-pill.is-correct {
+  background-color: var(--color-success-soft);
+  border: 2rpx solid var(--color-success-border);
+  color: var(--color-success-text);
+}
+
+.stat-pill.is-wrong {
+  background-color: var(--color-danger-soft);
+  border: 2rpx solid var(--color-danger-border);
+  color: var(--color-danger-text);
+}
+
+.mastery {
+  display: flex;
+  align-items: center;
+}
+
+.mastery__detail {
+  flex: 1;
+  margin-left: 24rpx;
+}
+
+.mastery__text {
+  display: block;
+  font-size: 27rpx;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+}
+
+.mastery__bar {
+  height: 14rpx;
+  margin-top: 18rpx;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-ring-track);
+  overflow: hidden;
+}
+
+.mastery__fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-gradient);
+  transition: width 0.3s ease;
+}
+
+.body-text {
+  font-size: 27rpx;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+
+.list-item {
+  display: block;
+  font-size: 27rpx;
+  line-height: 1.85;
+  color: var(--color-text);
+}
+
+.paragraph {
+  display: block;
+  margin-bottom: 16rpx;
+  font-size: 27rpx;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+
+.paragraph:last-child {
+  margin-bottom: 0;
+}
+
+.advice-item {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 12rpx;
+}
+
+.advice-item:last-child {
+  margin-bottom: 0;
+}
+
+.advice-dot {
+  width: 24rpx;
+  color: var(--color-primary);
+  font-weight: 700;
+  line-height: 1.65;
+}
+
+.advice-text {
+  flex: 1;
+  font-size: 27rpx;
+  line-height: 1.65;
+  color: var(--color-text);
 }
 
 .quote-text {
   font-size: 30rpx;
-  line-height: 1.6;
-  color: #2b2118;
+  font-weight: 700;
+  line-height: 1.7;
+  color: var(--color-primary);
+}
+
+.review-item {
+  padding: 22rpx;
+  margin-bottom: 18rpx;
+  border-radius: var(--radius-sm);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+.review-item:last-child {
+  margin-bottom: 0;
+}
+
+.review-stem {
+  display: block;
+  margin-bottom: 10rpx;
+  font-size: 27rpx;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--color-text);
+}
+
+.review-result {
+  display: block;
+  margin-bottom: 10rpx;
+  font-size: 24rpx;
   font-weight: 600;
 }
 
-.action-row {
+.review-result.is-correct {
+  color: var(--color-success-text);
+}
+
+.review-result.is-wrong {
+  color: var(--color-danger-text);
+}
+
+.review-explain {
+  display: block;
+  font-size: 25rpx;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
   display: flex;
   gap: 20rpx;
-  margin-top: 12rpx;
+  padding: 16rpx 32rpx;
+  padding-bottom: calc(16rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
+  background-color: var(--color-bg);
+  border-top: 2rpx solid var(--color-border);
 }
 
-.action-btn {
+.bottom-btn {
   flex: 1;
-}
-
-.btn-primary,
-.btn-secondary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 88rpx;
-  border-radius: 999rpx;
-  font-size: 30rpx;
-  font-weight: 600;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #f08a3c, #df5f1f);
-  color: #ffffff;
-}
-
-.btn-secondary {
-  background-color: #fffbf8;
-  border: 2rpx solid #eadfd2;
-  color: #6b5a48;
-  box-sizing: border-box;
 }
 </style>

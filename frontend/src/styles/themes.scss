@@ -1,0 +1,96 @@
+/* 主题变量：所有颜色、渐变、阴影都通过语义 CSS 变量提供；页面与组件禁止硬编码色值 */
+page {
+  --page-padding: 32rpx;
+  --radius-card: 24rpx;
+  --radius-sm: 16rpx;
+  --radius-lg: 28rpx;
+  --radius-pill: 999rpx;
+}
+
+/* 默认主题：暖橙（对齐原型） */
+page,
+.theme-warm {
+  color-scheme: light;
+  --color-bg: #f8f4ef;
+  --color-surface: #fffdfb;
+  --color-surface-muted: #f7f1ea;
+  --color-border: #f0e4d7;
+  --color-border-strong: #e8d8c7;
+  --color-text: #2b2118;
+  --color-text-secondary: #7b6b5c;
+  --color-text-tertiary: #a59482;
+  --color-primary: #f06d2f;
+  --color-primary-start: #ff9f5a;
+  --color-primary-end: #f06d2f;
+  --color-primary-gradient: linear-gradient(135deg, #ff9f5a 0%, #f06d2f 100%);
+  --color-primary-soft: #fff1e4;
+  --color-primary-soft-border: #ffd8bd;
+  --color-on-primary: #ffffff;
+  --color-success: #2f9e65;
+  --color-success-text: #2a8a56;
+  --color-success-soft: #eef8f1;
+  --color-success-border: #c9e8d5;
+  --color-danger: #dc4b43;
+  --color-danger-text: #c23c35;
+  --color-danger-soft: #fdeeed;
+  --color-danger-border: #f5c9c5;
+  --color-explain-bg: #fff4e9;
+  --color-explain-border: #f5d3b7;
+  --color-explain-title: #d95f25;
+  --color-ring-track: #f0e3d5;
+  --color-tabbar-bg: #fffdfb;
+  --color-tabbar-border: #f0e4d7;
+  --color-tabbar-active: #f06d2f;
+  --color-tabbar-inactive: #a59482;
+  --shadow-card: 0 8rpx 24rpx rgba(116, 72, 27, 0.06);
+  --shadow-button: 0 10rpx 24rpx rgba(240, 109, 47, 0.25);
+  --shadow-tabbar: 0 -6rpx 24rpx rgba(95, 62, 28, 0.05);
+  /* wot-design-uni 主题变量映射 */
+  --wot-color-theme: var(--color-primary);
+  --wot-color-success: var(--color-success);
+  --wot-color-danger: var(--color-danger);
+  --wot-circle-text-color: var(--color-primary);
+}
+
+/* 预设主题：海盐蓝（浅色） */
+.theme-ocean {
+  color-scheme: light;
+  --color-bg: #f3f7fb;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef3f8;
+  --color-border: #dbe6f0;
+  --color-border-strong: #c9d9e8;
+  --color-text: #1c2a38;
+  --color-text-secondary: #5c7085;
+  --color-text-tertiary: #8fa1b2;
+  --color-primary: #2f7fd6;
+  --color-primary-start: #56a6ea;
+  --color-primary-end: #2f7fd6;
+  --color-primary-gradient: linear-gradient(135deg, #56a6ea 0%, #2f7fd6 100%);
+  --color-primary-soft: #e8f2fb;
+  --color-primary-soft-border: #c6dff5;
+  --color-on-primary: #ffffff;
+  --color-success: #2f9e65;
+  --color-success-text: #2a8a56;
+  --color-success-soft: #eaf6ef;
+  --color-success-border: #c5e5d2;
+  --color-danger: #dc4b43;
+  --color-danger-text: #c23c35;
+  --color-danger-soft: #fceceb;
+  --color-danger-border: #f5c7c4;
+  --color-explain-bg: #eef6fd;
+  --color-explain-border: #cfe3f5;
+  --color-explain-title: #2a6fbc;
+  --color-ring-track: #dbe6f0;
+  --color-tabbar-bg: #ffffff;
+  --color-tabbar-border: #dbe6f0;
+  --color-tabbar-active: #2f7fd6;
+  --color-tabbar-inactive: #8fa1b2;
+  --shadow-card: 0 8rpx 24rpx rgba(45, 90, 135, 0.08);
+  --shadow-button: 0 10rpx 24rpx rgba(47, 127, 214, 0.25);
+  --shadow-tabbar: 0 -6rpx 24rpx rgba(45, 90, 135, 0.06);
+  --wot-color-theme: var(--color-primary);
+  --wot-color-success: var(--color-success);
+  --wot-color-danger: var(--color-danger);
+  --wot-circle-text-color: var(--color-primary);
+}

@@ -1,16 +1,27 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import type {
   AnswerRecord,
   Question,
   QuizGenerateResponse,
 } from '../../services/modules/quiz'
+import { saveHistoryEntry } from '../../utils/quiz-history'
+import { useTheme } from '../../composables/useTheme'
+import { useUserInfo } from '../../composables/useUserInfo'
+import AnswerFeedback from '../../components/answer-feedback/answer-feedback.vue'
+import OptionCard, {
+  type OptionState,
+} from '../../components/option-card/option-card.vue'
+import QuizProgress from '../../components/quiz-progress/quiz-progress.vue'
+import XpPill from '../../components/xp-pill/xp-pill.vue'
 
-// 闯关页：解析入口页传入的题目（本地存储或路由参数），逐题作答并产出完整 answer_records
+// 闯关页：逐题作答并产出完整 answer_records；最后一题确认答案后“查看报告 →”直达报告页
 const CURRENT_QUIZ_KEY = 'currentQuizData'
-// 答题记录本地存储键：每提交一题同步写入，便于在 DevTools 查看并供 T08 报告接口使用
 const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
+
+const { themeClass, applyNativeTheme } = useTheme()
+const { userInfo, refreshUserInfo } = useUserInfo()
 
 const quizData = ref<QuizGenerateResponse | null>(null)
 const currentIndex = ref(0)
@@ -18,7 +29,6 @@ const selectedAnswers = ref<string[]>([])
 const startTime = ref(Date.now())
 // 以题目下标为 key 保存已提交答案，回看时只读
 const records = ref<Record<number, AnswerRecord>>({})
-const finished = ref(false)
 
 const questions = computed<Question[]>(() => quizData.value?.questions ?? [])
 const totalQuestions = computed(() => questions.value.length)
@@ -33,14 +43,11 @@ const isCurrentCorrect = computed(() => currentRecord.value?.is_correct ?? false
 const correctCount = computed(
   () => Object.values(records.value).filter((record) => record.is_correct).length,
 )
-const progressPercent = computed(() =>
-  totalQuestions.value > 0 ? ((currentIndex.value + 1) / totalQuestions.value) * 100 : 0,
-)
-const completedAnswerRecords = computed<AnswerRecord[]>(() =>
-  questions.value
-    .map((_, index) => records.value[index])
-    .filter((record): record is AnswerRecord => Boolean(record)),
-)
+
+onShow(() => {
+  applyNativeTheme()
+  void refreshUserInfo()
+})
 
 onLoad((options) => {
   let parsed: QuizGenerateResponse | null = null
@@ -115,6 +122,14 @@ function handleSubmit() {
     .map((_, index) => nextRecords[index])
     .filter((item): item is AnswerRecord => Boolean(item))
   uni.setStorageSync(ANSWER_RECORDS_KEY, JSON.stringify(orderedRecords))
+
+  // 全部题目答完时先写入本地闯关历史（报告生成后回填 report，首页/我的页即可统计与回看）
+  if (quizData.value && orderedRecords.length === questions.value.length) {
+    saveHistoryEntry({
+      quizData: quizData.value,
+      answerRecords: orderedRecords,
+    })
+  }
 }
 
 function handleNext() {
@@ -123,8 +138,8 @@ function handleNext() {
     currentIndex.value += 1
     syncQuestionState(currentIndex.value)
   } else {
-    finished.value = true
-    uni.setNavigationBarTitle({ title: '闯关完成' })
+    // 最后一题直接进入报告页，不再经过中间完成页
+    uni.navigateTo({ url: '/pages/report/index' })
   }
 }
 
@@ -138,91 +153,59 @@ function handleBackHome() {
   uni.reLaunch({ url: '/pages/index/index' })
 }
 
-function handleGoReport() {
-  uni.navigateTo({ url: '/pages/report/index' })
-}
-
-function getOptionClass(key: string): string {
-  if (!submitted.value || !currentQuestion.value) {
-    return selectedAnswers.value.includes(key) ? 'selected' : ''
+function getOptionState(key: string): OptionState {
+  if (!currentQuestion.value) return 'default'
+  if (!submitted.value) {
+    return selectedAnswers.value.includes(key) ? 'selected' : 'default'
   }
   const isCorrectAnswer = currentQuestion.value.answer.includes(key)
   const isSelected = selectedAnswers.value.includes(key)
   if (isCorrectAnswer) return 'correct'
   if (isSelected) return 'wrong'
-  return ''
+  return 'default'
 }
+
 </script>
 
 <template>
-  <view class="quiz-page">
+  <view class="page-root quiz-page" :class="themeClass">
     <!-- 加载失败兜底 -->
-    <view v-if="!quizData || !currentQuestion" class="empty-state">
+    <view v-if="!quizData || !currentQuestion" class="empty-block">
       <text class="empty-text">题目加载失败</text>
       <view class="btn-primary empty-btn" @click="handleBackHome">
         <text>返回首页</text>
       </view>
     </view>
 
-    <!-- 闯关完成 -->
-    <view v-else-if="finished" class="finish-card">
-      <text class="finish-title">闯关完成</text>
-      <text class="finish-score">答对 {{ correctCount }} / {{ totalQuestions }} 题</text>
-      <text class="finish-desc">
-        本次共记录 {{ completedAnswerRecords.length }} 条答题数据，已保存到本地；可生成 AI 复盘报告查看成绩、薄弱知识点与学习建议。
-      </text>
-      <view class="btn-primary finish-btn" @click="handleGoReport">
-        <text>生成复盘报告</text>
-      </view>
-      <view class="btn-secondary finish-btn" @click="handleBackHome">
-        <text>返回首页</text>
-      </view>
-    </view>
-
     <!-- 答题中 -->
     <template v-else>
-      <view class="quiz-header">
-        <text class="question-num">第 {{ currentIndex + 1 }} / {{ totalQuestions }} 题</text>
-        <view class="correct-badge">
-          <text>答对 {{ correctCount }} 题</text>
-        </view>
-      </view>
+      <quiz-progress
+        :current="currentIndex + 1"
+        :total="totalQuestions"
+        :correct="correctCount"
+      >
+        <template #right>
+          <xp-pill :label="userInfo.total_xp" />
+        </template>
+      </quiz-progress>
 
-      <view class="progress-track">
-        <view class="progress-fill" :style="{ width: `${progressPercent}%` }" />
-      </view>
-
-      <text class="quiz-title">{{ currentQuestion.stem }}</text>
-
-      <view v-if="currentQuestion.image_url" class="question-image-wrap">
-        <image class="question-image" :src="currentQuestion.image_url" mode="aspectFit" />
-      </view>
+      <text class="quiz-stem">{{ currentQuestion.stem }}</text>
 
       <view class="options-list">
-        <view
+        <option-card
           v-for="opt in currentQuestion.options"
           :key="opt.key"
-          class="option"
-          :class="getOptionClass(opt.key)"
-          @click="handleOptionClick(opt.key)"
-        >
-          <text v-if="submitted && currentQuestion.answer.includes(opt.key)" class="mark">
-            ✓
-          </text>
-          <text
-            v-else-if="submitted && selectedAnswers.includes(opt.key)"
-            class="mark mark-wrong"
-          >
-            ✗
-          </text>
-          <text class="option-text">{{ opt.key }}. {{ opt.text }}</text>
-        </view>
+          :option-key="opt.key"
+          :text="opt.text"
+          :state="getOptionState(opt.key)"
+          @select="handleOptionClick"
+        />
       </view>
 
       <!-- 未提交：确认答案 -->
       <view
         v-if="!submitted && selectedAnswers.length > 0"
-        class="btn-primary submit-btn"
+        class="btn-outline-primary submit-btn"
         @click="handleSubmit"
       >
         <text>确认答案</text>
@@ -230,31 +213,28 @@ function getOptionClass(key: string): string {
 
       <!-- 已提交：结果、解析与翻页 -->
       <template v-if="submitted">
-        <view class="result-tip" :class="isCurrentCorrect ? 'is-correct' : 'is-wrong'">
-          <text class="result-label">{{ isCurrentCorrect ? '✓ 答对啦' : '✗ 答错了' }}</text>
-          <text v-if="!isCurrentCorrect" class="result-answer">
-            正确答案：{{ currentQuestion.answer.join('、') }}
-          </text>
-        </view>
-
-        <view class="explain-box">
-          <text class="explain-title">解析 · {{ currentQuestion.knowledge_point }}</text>
-          <text class="explain-content">{{ currentQuestion.explanation }}</text>
-        </view>
+        <answer-feedback
+          :correct="isCurrentCorrect"
+          :explanation="currentQuestion.explanation"
+        />
 
         <view class="action-row">
-          <view v-if="currentIndex > 0" class="btn-secondary" @click="handlePrev">
+          <view
+            v-if="currentIndex > 0"
+            class="btn-secondary action-btn"
+            @click="handlePrev"
+          >
             <text>上一题</text>
           </view>
-          <view class="btn-primary next-btn" @click="handleNext">
-            <text>{{ currentIndex < totalQuestions - 1 ? '下一题' : '完成闯关' }}</text>
+          <view class="btn-outline-primary action-btn" @click="handleNext">
+            <text>{{ currentIndex < totalQuestions - 1 ? '继续 →' : '查看报告 →' }}</text>
           </view>
         </view>
       </template>
 
       <!-- 未提交但可回看上一题 -->
       <view v-else-if="currentIndex > 0" class="action-row">
-        <view class="btn-secondary" @click="handlePrev">
+        <view class="btn-secondary action-btn" @click="handlePrev">
           <text>上一题</text>
         </view>
       </view>
@@ -265,62 +245,17 @@ function getOptionClass(key: string): string {
 <style lang="scss" scoped>
 .quiz-page {
   min-height: 100vh;
-  padding: 32rpx 32rpx 64rpx;
+  padding: 24rpx 32rpx 64rpx;
   box-sizing: border-box;
 }
 
-.quiz-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20rpx;
-}
-
-.question-num {
-  font-size: 28rpx;
-  color: #6b5a48;
-}
-
-.correct-badge {
-  padding: 8rpx 20rpx;
-  border-radius: 999rpx;
-  background-color: #fff3e6;
-  color: #df5f1f;
-  font-size: 24rpx;
-}
-
-.progress-track {
-  height: 12rpx;
-  border-radius: 999rpx;
-  background-color: #eadfd2;
-  overflow: hidden;
-  margin-bottom: 36rpx;
-}
-
-.progress-fill {
-  height: 100%;
-  border-radius: 999rpx;
-  background: linear-gradient(135deg, #f08a3c, #df5f1f);
-  transition: width 0.2s ease;
-}
-
-.quiz-title {
+.quiz-stem {
   display: block;
-  font-size: 36rpx;
-  font-weight: 600;
-  line-height: 1.6;
-  color: #2b2118;
   margin-bottom: 28rpx;
-}
-
-.question-image-wrap {
-  margin-bottom: 28rpx;
-}
-
-.question-image {
-  width: 100%;
-  height: 320rpx;
-  border-radius: 16rpx;
+  font-size: 38rpx;
+  font-weight: 700;
+  line-height: 1.55;
+  color: var(--color-text);
 }
 
 .options-list {
@@ -329,180 +264,23 @@ function getOptionClass(key: string): string {
   gap: 20rpx;
 }
 
-.option {
-  display: flex;
-  align-items: center;
-  min-height: 88rpx;
-  padding: 20rpx 24rpx;
-  box-sizing: border-box;
-  border-radius: 16rpx;
-  border: 2rpx solid #eadfd2;
-  background-color: #fffbf8;
-  font-size: 28rpx;
-  line-height: 1.5;
-  color: #2b2118;
-}
-
-.option.selected {
-  border-color: #df5f1f;
-  background-color: #fff3e6;
-}
-
-.option.correct {
-  border-color: #3f9c5a;
-  background-color: #eef8f1;
-}
-
-.option.wrong {
-  border-color: #d64545;
-  background-color: #fdeeee;
-}
-
-.mark {
-  margin-right: 12rpx;
-  color: #3f9c5a;
-  font-weight: 700;
-}
-
-.mark-wrong {
-  color: #d64545;
-}
-
-.option-text {
-  flex: 1;
-}
-
-.btn-primary,
-.btn-secondary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 88rpx;
-  border-radius: 999rpx;
-  font-size: 30rpx;
-  font-weight: 600;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #f08a3c, #df5f1f);
-  color: #ffffff;
-}
-
-.btn-secondary {
-  background-color: #fffbf8;
-  border: 2rpx solid #eadfd2;
-  color: #6b5a48;
-}
-
 .submit-btn {
-  margin-top: 36rpx;
-}
-
-.result-tip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 32rpx;
-  padding: 20rpx 24rpx;
-  border-radius: 16rpx;
-  font-size: 28rpx;
-}
-
-.result-tip.is-correct {
-  background-color: #eef8f1;
-  color: #2f7d47;
-}
-
-.result-tip.is-wrong {
-  background-color: #fdeeee;
-  color: #b93a3a;
-}
-
-.result-label {
-  font-weight: 600;
-}
-
-.result-answer {
-  font-size: 24rpx;
-}
-
-.explain-box {
-  margin-top: 24rpx;
-  padding: 24rpx;
-  border-radius: 16rpx;
-  background-color: #fffbf8;
-  border: 2rpx solid #eadfd2;
-}
-
-.explain-title {
-  display: block;
-  font-size: 26rpx;
-  font-weight: 600;
-  color: #df5f1f;
-  margin-bottom: 12rpx;
-}
-
-.explain-content {
-  font-size: 28rpx;
-  line-height: 1.7;
-  color: #4a3c2f;
+  margin-top: 28rpx;
 }
 
 .action-row {
   display: flex;
   align-items: center;
   gap: 20rpx;
-  margin-top: 32rpx;
+  margin-top: 28rpx;
 }
 
-.action-row .btn-secondary,
-.action-row .btn-primary {
+.action-btn {
   flex: 1;
 }
 
-.empty-state,
-.finish-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 120rpx 32rpx;
-  text-align: center;
-}
-
-.empty-text {
-  font-size: 32rpx;
-  color: #6b5a48;
-  margin-bottom: 40rpx;
-}
-
-.empty-btn,
-.finish-btn {
-  width: 360rpx;
-}
-
-.finish-card .btn-secondary.finish-btn {
-  margin-top: 20rpx;
-}
-
-.finish-title {
-  font-size: 44rpx;
-  font-weight: 700;
-  color: #2b2118;
-  margin-bottom: 24rpx;
-}
-
-.finish-score {
-  font-size: 36rpx;
-  font-weight: 600;
-  color: #df5f1f;
-  margin-bottom: 20rpx;
-}
-
-.finish-desc {
-  font-size: 26rpx;
-  line-height: 1.6;
-  color: #8a7a6b;
-  margin-bottom: 48rpx;
+.empty-btn {
+  width: 320rpx;
+  margin-top: 32rpx;
 }
 </style>
