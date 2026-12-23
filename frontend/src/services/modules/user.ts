@@ -35,6 +35,22 @@ export function getMe(): Promise<UserInfo> {
   return request<UserInfo>('/users/me')
 }
 
+export interface UpdateProfilePayload {
+  nickname?: string
+  avatar_url?: string
+}
+
+/**
+ * 何时调用：我的页保存昵称或选择头像后调用；仅更新传入字段。
+ * 返回更新后的完整资料（含闯关统计），调用方负责同步本地缓存与 composable 状态。
+ */
+export function updateMe(payload: UpdateProfilePayload): Promise<UserInfo> {
+  return request<UserInfo>('/users/me', {
+    method: 'PUT',
+    data: { ...payload },
+  })
+}
+
 /**
  * 何时调用：页面 onShow 需要刷新用户资料/经验值，或报告生成成功后同步最新 XP。
  * 登录失败（游客态）或网络异常时回退到本地缓存，不阻断页面渲染。

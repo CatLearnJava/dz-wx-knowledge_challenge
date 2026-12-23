@@ -1,4 +1,4 @@
-"""登录模块请求/响应模型（仅内部账号密码登录，不提供注册）。"""
+"""登录模块请求/响应模型（小程序微信登录、内部账号 mock 登录与后台管理员登录）。"""
 
 from __future__ import annotations
 
@@ -12,7 +12,18 @@ class MockLoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class WechatLoginRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=256, description="uni.login 返回的微信 code")
+
+
 class UserMockLoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserBrief
+
+
+class UserWechatLoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int

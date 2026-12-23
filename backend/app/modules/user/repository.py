@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AnswerRecord as AnswerRecordModel
@@ -38,6 +39,33 @@ async def create_user(session: AsyncSession, openid: str) -> User:
     # flush 触发 INSERT ... RETURNING，取回 IDENTITY 主键与服务端默认值
     await session.flush()
     await session.commit()
+    return user
+
+
+async def find_or_create_user_by_openid(session: AsyncSession, openid: str) -> User:
+    """并发安全的 openid 查/建用户。
+
+    使用 PostgreSQL 原子 upsert（ON CONFLICT (openid) DO NOTHING），避免先查后插的竞态：
+    并发请求只有一个能插入新行，其余请求等待后查询已提交的同一用户，
+    不会触发 uk_users_openid 唯一约束异常，也不会产生重复记录。
+    """
+    stmt = (
+        pg_insert(User)
+        .values(openid=openid)
+        .on_conflict_do_nothing(index_elements=["openid"])
+        .returning(User.id)
+    )
+    inserted_id = (await session.execute(stmt)).scalar_one_or_none()
+    await session.commit()
+
+    if inserted_id is not None:
+        user = await session.get(User, inserted_id)
+        if user is not None:
+            return user
+
+    user = await find_user_by_openid(session, openid)
+    if user is None:
+        raise RuntimeError("openid 用户创建后未查询到记录")
     return user
 
 

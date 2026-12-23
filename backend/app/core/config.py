@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py 向上两级即 backend/ 目录
@@ -64,6 +64,17 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = Field(default=1440, gt=0)
     # 开发环境 mock 登录开关（生产环境即使为 true 也强制关闭）
     mock_login_enabled: bool = Field(default=False)
+
+    # 微信小程序登录凭证（仅后端读取，禁止提交真实密钥）
+    # 同时兼容 WECHAT_APP_* 与简写 WX_APP_* 两套环境变量名
+    wechat_app_id: str = Field(
+        default="",
+        validation_alias=AliasChoices("WECHAT_APP_ID", "WX_APP_ID"),
+    )
+    wechat_app_secret: str = Field(
+        default="",
+        validation_alias=AliasChoices("WECHAT_APP_SECRET", "WX_APP_SECRET"),
+    )
 
     # 内容安全过滤词表：逗号分隔，默认沿用源项目 11 个关键词
     blocked_keywords: str = Field(

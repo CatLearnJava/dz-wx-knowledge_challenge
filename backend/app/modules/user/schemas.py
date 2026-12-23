@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class UserBrief(BaseModel):
@@ -23,3 +23,20 @@ class UserInfo(UserBrief):
     quiz_count: int = 0
     correct_count: int = 0
     average_accuracy: int = 0
+
+
+class UserProfileUpdateRequest(BaseModel):
+    """更新当前用户资料：仅传需要修改的字段，未传字段不变。"""
+
+    nickname: str | None = Field(default=None, max_length=100)
+    avatar_url: str | None = Field(default=None, max_length=500)
+
+    @field_validator("nickname")
+    @classmethod
+    def normalize_nickname(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("昵称不能为空")
+        return trimmed

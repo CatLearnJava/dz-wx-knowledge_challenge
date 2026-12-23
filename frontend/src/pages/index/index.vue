@@ -78,6 +78,7 @@ const difficultyLabel = computed(
 )
 
 const nickname = computed(() => userInfo.value.nickname || '学习者')
+const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
 const loadingTip = computed(() => LOADING_TIPS[loadingTipIndex.value])
 
 let tipTimer: ReturnType<typeof setInterval> | null = null
@@ -215,7 +216,13 @@ function handleHistoryClick(item: HistoryCardItem) {
       <view class="greeting-bar">
         <view class="greeting-bar__left">
           <view class="avatar">
-            <text class="avatar__text">学</text>
+            <image
+              v-if="userInfo.avatar_url"
+              class="avatar__img"
+              :src="userInfo.avatar_url"
+              mode="aspectFill"
+            />
+            <text v-else class="avatar__text">{{ avatarFallbackText }}</text>
           </view>
           <text class="greeting-bar__hello">你好，{{ nickname }}</text>
         </view>
@@ -403,6 +410,11 @@ function handleHistoryClick(item: HistoryCardItem) {
   border-radius: 50%;
   border: 2rpx solid var(--color-primary-soft-border);
   background-color: var(--color-primary-soft);
+}
+
+.avatar__img {
+  width: 100%;
+  height: 100%;
 }
 
 .avatar__text {
