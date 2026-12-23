@@ -56,6 +56,15 @@ async def wx_code_to_openid(code: str) -> str:
         raise AuthenticationError("微信登录失败，请重试") from exc
 
     openid = data.get("openid") if isinstance(data, dict) else None
+    # 预留 session_key 空位：微信 jscode2session 同时返回 session_key（敏感凭证）。
+    # 当前不落库、不返回前端、不写日志；后续如需解密手机号/用户信息时在此接入安全存储。
+    session_key: str | None = (
+        data["session_key"]
+        if isinstance(data, dict) and isinstance(data.get("session_key"), str)
+        else None
+    )
+    _ = session_key
+
     if not isinstance(openid, str) or not openid:
         errcode = data.get("errcode") if isinstance(data, dict) else None
         errmsg = data.get("errmsg") if isinstance(data, dict) else None
