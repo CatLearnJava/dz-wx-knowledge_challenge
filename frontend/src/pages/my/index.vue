@@ -151,7 +151,7 @@ function handleRecordClick(item: LocalHistoryItem) {
 <style lang="scss" scoped>
 .my-page {
   min-height: 100vh;
-  padding-bottom: calc(160rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(128rpx + env(safe-area-inset-bottom));
 }
 
 .profile {

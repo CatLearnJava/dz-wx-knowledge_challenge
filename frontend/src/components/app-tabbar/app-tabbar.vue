@@ -56,7 +56,8 @@ function handleTabClick(tab: { key: TabKey; url: string }, active: TabKey) {
   align-items: center;
   justify-content: space-around;
   width: 100%;
-  height: 112rpx;
+  /* 内容区约 50pt，加底部安全区后与 iOS 原生 TabBar（49pt + 安全区）高度接近 */
+  height: 96rpx;
 }
 
 .app-tabbar__item {
@@ -73,7 +74,7 @@ function handleTabClick(tab: { key: TabKey; url: string }, active: TabKey) {
 }
 
 .app-tabbar__icon {
-  font-size: 40rpx;
+  font-size: 36rpx;
   line-height: 1.1;
 }
 
@@ -83,8 +84,9 @@ function handleTabClick(tab: { key: TabKey; url: string }, active: TabKey) {
 }
 
 .app-tabbar__label {
-  margin-top: 4rpx;
-  font-size: 22rpx;
+  margin-top: 2rpx;
+  font-size: 20rpx;
   font-weight: 500;
+  line-height: 1.2;
 }
 </style>
