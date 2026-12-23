@@ -8,11 +8,21 @@
  * - 首页 / 我的页读取 getHistoryList()；历史回看读取 getHistoryByQuizId()。
  */
 
-import type { AnswerRecord, QuizGenerateResponse } from '../services/modules/quiz'
+import type {
+  AnswerRecord,
+  Difficulty,
+  QuizGenerateResponse,
+} from '../services/modules/quiz'
 import type { ReportGenerateResponse } from '../services/modules/report'
 
 export const HISTORY_STORAGE_KEY = 'localQuizHistory'
 export const MAX_HISTORY_LENGTH = 20
+
+export interface QuizGenerationSettings {
+  userInput: string
+  questionCount: number
+  difficulty: Difficulty
+}
 
 export interface LocalHistoryItem {
   quizId: string
@@ -29,6 +39,8 @@ export interface LocalHistoryItem {
   report?: ReportGenerateResponse
   /** 本次报告是否在登录态生成并结算了 XP（游客态为 false，不展示加经验） */
   xpRewarded?: boolean
+  /** 本次出题参数，供报告页“再来一组”同主题重新生成使用 */
+  settings?: QuizGenerationSettings
 }
 
 export interface SaveHistoryInput {
@@ -36,6 +48,7 @@ export interface SaveHistoryInput {
   answerRecords: AnswerRecord[]
   report?: ReportGenerateResponse
   xpRewarded?: boolean
+  settings?: QuizGenerationSettings
 }
 
 function isHistoryItem(value: unknown): value is LocalHistoryItem {
@@ -107,6 +120,7 @@ export function saveHistoryEntry(input: SaveHistoryInput): LocalHistoryItem {
     answerRecords: input.answerRecords,
     report: input.report ?? existing?.report,
     xpRewarded: input.xpRewarded ?? existing?.xpRewarded ?? false,
+    settings: input.settings ?? existing?.settings,
   }
 
   const nextList = [

@@ -7,14 +7,16 @@ import {
   generateReport,
   type ReportGenerateResponse,
 } from '../../services/modules/report'
-import type {
-  AnswerRecord,
-  Question,
-  QuizGenerateResponse,
+import {
+  generateQuiz,
+  type AnswerRecord,
+  type Question,
+  type QuizGenerateResponse,
 } from '../../services/modules/quiz'
 import {
   getHistoryByQuizId,
   saveHistoryEntry,
+  type QuizGenerationSettings,
 } from '../../utils/quiz-history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserInfo } from '../../composables/useUserInfo'
@@ -26,11 +28,13 @@ import XpPill from '../../components/xp-pill/xp-pill.vue'
 // 命中本地缓存 report 时直接展示，不重复调用 LLM。
 const CURRENT_QUIZ_KEY = 'currentQuizData'
 const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
+const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
 
 const { themeClass, applyNativeTheme } = useTheme()
 const { refreshUserInfo } = useUserInfo()
 
 const loading = ref(false)
+const regenerating = ref(false)
 const errorMessage = ref('')
 const canRetry = ref(false)
 const report = ref<ReportGenerateResponse | null>(null)
@@ -192,14 +196,53 @@ function handleRetry() {
   void fetchReport()
 }
 
-function handleAgain() {
-  // 再来一组：清空当前轮次数据并回到首页
-  uni.removeStorageSync(CURRENT_QUIZ_KEY)
-  uni.removeStorageSync(ANSWER_RECORDS_KEY)
-  uni.reLaunch({ url: '/pages/index/index' })
+function buildRegenerateSettings(): QuizGenerationSettings {
+  const saved = quizData.value
+    ? getHistoryByQuizId(quizData.value.quiz_id)?.settings
+    : undefined
+  const userInput = saved?.userInput?.trim() || quizData.value?.title || ''
+  const fallbackCount =
+    quizData.value?.questions?.length && quizData.value.questions.length > 0
+      ? quizData.value.questions.length
+      : 5
+  return {
+    userInput,
+    questionCount: saved?.questionCount || fallbackCount,
+    difficulty: saved?.difficulty || 'mixed',
+  }
+}
+
+async function handleAgain() {
+  // 再来一组：不清空去首页，直接按当前主题与参数重新调用出题模型并进入闯关
+  if (regenerating.value) return
+  const settings = buildRegenerateSettings()
+  if (!settings.userInput) {
+    uni.showToast({ title: '缺少学习主题，请返回首页重新输入', icon: 'none' })
+    return
+  }
+
+  regenerating.value = true
+  try {
+    await waitForLogin()
+    const nextQuiz = await generateQuiz(
+      settings.userInput,
+      settings.questionCount,
+      settings.difficulty,
+    )
+    uni.setStorageSync(CURRENT_QUIZ_KEY, JSON.stringify(nextQuiz))
+    uni.setStorageSync(CURRENT_QUIZ_SETTINGS_KEY, JSON.stringify(settings))
+    uni.removeStorageSync(ANSWER_RECORDS_KEY)
+    uni.reLaunch({ url: '/pages/quiz/index' })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '生成失败，请稍后重试'
+    uni.showToast({ title: message, icon: 'none', duration: 3000 })
+  } finally {
+    regenerating.value = false
+  }
 }
 
 function handleBackHome() {
+  if (regenerating.value) return
   uni.reLaunch({ url: '/pages/index/index' })
 }
 </script>
@@ -331,10 +374,18 @@ function handleBackHome() {
       v-if="!loading && !errorMessage && report"
       class="bottom-bar"
     >
-      <view class="btn-primary bottom-btn" @click="handleAgain">
-        <text>再来一组</text>
+      <view
+        class="btn-primary bottom-btn"
+        :class="{ 'is-disabled': regenerating }"
+        @click="handleAgain"
+      >
+        <text>{{ regenerating ? 'AI 正在生成题目...' : '再来一组' }}</text>
       </view>
-      <view class="btn-secondary bottom-btn" @click="handleBackHome">
+      <view
+        class="btn-secondary bottom-btn"
+        :class="{ 'is-disabled': regenerating }"
+        @click="handleBackHome"
+      >
         <text>返回首页</text>
       </view>
     </view>
@@ -615,5 +666,9 @@ function handleBackHome() {
 
 .bottom-btn {
   flex: 1;
+}
+
+.bottom-btn.is-disabled {
+  opacity: 0.6;
 }
 </style>

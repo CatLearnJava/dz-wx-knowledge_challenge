@@ -21,6 +21,7 @@ import TipCard from '../../components/tip-card/tip-card.vue'
 // 正式首页（闯关 tab）：输入学习内容 → 出题 → 进入闯关；展示本地缓存的最近闯关与学习小贴士
 const CURRENT_QUIZ_KEY = 'currentQuizData'
 const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
+const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
 
 const LOADING_TIPS = [
   'AI 正在联网搜索题目',
@@ -113,6 +114,14 @@ async function handleGenerate() {
     )
     // 题目数据较大，放本地存储传递，避免路由参数长度限制；同时清空上一轮答题记录
     uni.setStorageSync(CURRENT_QUIZ_KEY, JSON.stringify(quizData))
+    uni.setStorageSync(
+      CURRENT_QUIZ_SETTINGS_KEY,
+      JSON.stringify({
+        userInput: trimmed,
+        questionCount: questionCount.value,
+        difficulty: difficulty.value,
+      }),
+    )
     uni.removeStorageSync(ANSWER_RECORDS_KEY)
     uni.navigateTo({ url: '/pages/quiz/index' })
   } catch (err) {

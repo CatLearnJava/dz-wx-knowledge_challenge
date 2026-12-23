@@ -7,7 +7,10 @@ import type {
   QuizGenerateResponse,
 } from '../../services/modules/quiz'
 import { isLoggedIn } from '../../services/api'
-import { saveHistoryEntry } from '../../utils/quiz-history'
+import {
+  saveHistoryEntry,
+  type QuizGenerationSettings,
+} from '../../utils/quiz-history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserInfo } from '../../composables/useUserInfo'
 import AnswerFeedback from '../../components/answer-feedback/answer-feedback.vue'
@@ -20,11 +23,13 @@ import XpPill from '../../components/xp-pill/xp-pill.vue'
 // 闯关页：逐题作答并产出完整 answer_records；最后一题确认答案后“查看报告 →”直达报告页
 const CURRENT_QUIZ_KEY = 'currentQuizData'
 const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
+const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
 
 const { themeClass, applyNativeTheme } = useTheme()
 const { userInfo, refreshUserInfo } = useUserInfo()
 
 const quizData = ref<QuizGenerateResponse | null>(null)
+let quizSettings: QuizGenerationSettings | undefined
 const currentIndex = ref(0)
 const selectedAnswers = ref<string[]>([])
 const startTime = ref(Date.now())
@@ -52,6 +57,16 @@ onShow(() => {
 
 onLoad((options) => {
   let parsed: QuizGenerateResponse | null = null
+  try {
+    const rawSettings = uni.getStorageSync(CURRENT_QUIZ_SETTINGS_KEY)
+    if (typeof rawSettings === 'string' && rawSettings) {
+      quizSettings = JSON.parse(rawSettings) as QuizGenerationSettings
+    } else if (rawSettings && typeof rawSettings === 'object') {
+      quizSettings = rawSettings as QuizGenerationSettings
+    }
+  } catch {
+    quizSettings = undefined
+  }
   try {
     const cached = uni.getStorageSync(CURRENT_QUIZ_KEY)
     if (typeof cached === 'string' && cached) {
@@ -129,6 +144,7 @@ function handleSubmit() {
     saveHistoryEntry({
       quizData: quizData.value,
       answerRecords: orderedRecords,
+      settings: quizSettings,
     })
   }
 }
