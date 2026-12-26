@@ -83,6 +83,18 @@ async def make_user(db_session, openid: str = "test-openid") -> User:
     return user
 
 
+@pytest.fixture(autouse=True)
+def _stub_web_search(monkeypatch):
+    """默认关闭真实联网搜索，避免单测触发外部 Tavily 请求；需要时用例内再覆盖。"""
+
+    async def fake_fetch_search_context(user_input: str) -> str:
+        return ""
+
+    monkeypatch.setattr(
+        quiz_service, "fetch_search_context", fake_fetch_search_context
+    )
+
+
 @pytest.fixture
 async def client(db_session):
     async def _override_get_db():
@@ -132,10 +144,49 @@ async def test_generate_guest_success_and_not_saved(client, db_session, monkeypa
         "user_input": "Python 函数",
         "question_count": 3,
         "difficulty": "easy",
+        "search_context": "",
     }
 
     rows = (await db_session.execute(select(QuizSession))).scalars().all()
     assert rows == []
+
+
+async def test_generate_passes_search_context_to_llm(client, db_session, monkeypatch):
+    output = make_quiz_output()
+    captured: dict = {}
+
+    async def fake_fetch_search_context(user_input: str) -> str:
+        captured["search_input"] = user_input
+        return "联网搜索资料：Python 3.14 发布与性能改进"
+
+    async def fake_generate_quiz(**kwargs):
+        captured["generate"] = kwargs
+        return output
+
+    monkeypatch.setattr(
+        quiz_service, "fetch_search_context", fake_fetch_search_context
+    )
+    monkeypatch.setattr(quiz_service, "generate_quiz", fake_generate_quiz)
+
+    response = await client.post(
+        "/api/v1/quiz/generate",
+        json={"user_input": "Python 3.14 新特性", "question_count": 3},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["code"] == 0
+    assert set(body["data"].keys()) == {
+        "quiz_id",
+        "title",
+        "summary",
+        "questions",
+        "image_notice",
+    }
+    assert captured["search_input"] == "Python 3.14 新特性"
+    assert captured["generate"]["search_context"] == (
+        "联网搜索资料：Python 3.14 发布与性能改进"
+    )
 
 
 async def test_generate_logged_in_saves_quiz_session(client, db_session, monkeypatch):

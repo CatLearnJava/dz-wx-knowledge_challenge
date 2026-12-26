@@ -79,6 +79,19 @@ async def test_prompt_list_returns_summaries(client, db_session):
             "required_variables": ["user_input", "question_count", "difficulty"],
         },
         {
+            "prompt_id": "quiz_generate",
+            "name": "同步出题 Prompt（联网搜索增强）",
+            "scenario": "quiz_generate",
+            "version": "v2",
+            "description": "在 v1 基础上支持注入联网搜索参考资料，优先基于资料出题（T13）。",
+            "required_variables": [
+                "user_input",
+                "question_count",
+                "difficulty",
+                "search_context_section",
+            ],
+        },
+        {
             "prompt_id": "report_generate",
             "name": "学习复盘报告 Prompt",
             "scenario": "report_generate",
@@ -99,15 +112,16 @@ async def test_prompt_detail_default_and_explicit_version(client, db_session):
     admin = await make_admin(db_session)
     headers = {"Authorization": f"Bearer {create_admin_token(admin.id)}"}
 
-    for url in (
-        "/api/v1/admin/prompts/quiz_generate",
-        "/api/v1/admin/prompts/quiz_generate?version=v1",
+    for url, expected_version in (
+        ("/api/v1/admin/prompts/quiz_generate", "v2"),
+        ("/api/v1/admin/prompts/quiz_generate?version=v1", "v1"),
+        ("/api/v1/admin/prompts/quiz_generate?version=v2", "v2"),
     ):
         response = await client.get(url, headers=headers)
         assert response.status_code == 200
         data = response.json()["data"]
         assert data["prompt_id"] == "quiz_generate"
-        assert data["version"] == "v1"
+        assert data["version"] == expected_version
         assert data["scenario"] == "quiz_generate"
         assert [message["role"] for message in data["messages"]] == [
             "system",

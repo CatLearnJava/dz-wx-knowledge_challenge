@@ -8,6 +8,7 @@ from app.core.exception_handlers import register_exception_handlers
 from app.core.logging import get_logger, setup_logging
 from app.core.middleware import register_cors, register_middleware
 from app.db.session import close_db
+from app.modules.quiz.service import recover_stale_quiz_tasks
 
 ## 尽早初始化统一日志（幂等），之后本模块使用 get_logger(__name__) 输出日志
 setup_logging()
@@ -25,6 +26,8 @@ async def lifespan(app: FastAPI):
         settings.app_env,
         settings.debug,
     )
+    # 进程内异步出题任务无法跨进程存活：启动时把上一个进程遗留的 pending/running 回收为 failed
+    await recover_stale_quiz_tasks()
     yield
     # shutdown：释放连接池全部连接，避免进程退出后残留连接
     await close_db()

@@ -9,6 +9,14 @@ from app.prompts.service import prompt_service
 logger = get_logger(__name__)
 
 
+def build_search_context_section(search_context: str) -> str:
+    """把联网搜索参考资料渲染为 Prompt 片段；无资料时返回空串，保持与 v1 等价。"""
+    context = (search_context or "").strip()
+    if not context:
+        return ""
+    return f"\n联网搜索参考资料（请优先基于以下资料出题）：\n{context}"
+
+
 async def generate_quiz_with_meta(
     user_input: str,
     question_count: int = 5,
@@ -18,6 +26,7 @@ async def generate_quiz_with_meta(
     provider: str | None = None,
     model: str | None = None,
     temperature: float = 0.4,
+    search_context: str = "",
 ) -> tuple[QuizOutput, LLMCallMeta]:
     """调用 LLM 生成结构化题目，并返回本次调用元数据。
 
@@ -47,6 +56,7 @@ async def generate_quiz_with_meta(
             "user_input": user_input,
             "question_count": question_count,
             "difficulty": difficulty,
+            "search_context_section": build_search_context_section(search_context),
         },
     )
     # 显式指定 function_calling：LangChain 默认的 json_schema 走 OpenAI Structured Outputs API，
@@ -78,15 +88,19 @@ async def generate_quiz(
     user_input: str,
     question_count: int = 5,
     difficulty: str = "mixed",
+    *,
+    search_context: str = "",
 ) -> QuizOutput:
     """调用 LLM 生成结构化题目。
 
-    何时调用：同步出题接口的 service 层在内容过滤与参数校验通过后调用；
+    何时调用：同步/异步出题接口的 service 层在内容过滤与参数校验通过后调用；
     使用当前生效的 Prompt 版本与默认模型配置，不暴露版本参数给 HTTP 契约。
+    ``search_context`` 为联网搜索得到的参考资料摘要，为空时退化为纯主题出题。
     """
     result, _ = await generate_quiz_with_meta(
         user_input=user_input,
         question_count=question_count,
         difficulty=difficulty,
+        search_context=search_context,
     )
     return result

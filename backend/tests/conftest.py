@@ -24,7 +24,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
 
@@ -101,5 +101,20 @@ async def db_session(test_database: None) -> AsyncGenerator[AsyncSession, None]:
 
         async with AsyncSession(bind=engine, expire_on_commit=False) as session:
             yield session
+    finally:
+        await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def session_factory(test_database: None):
+    """独立异步会话工厂夹具：供后台任务（替换 AsyncSessionLocal）访问真实测试库。"""
+    test_url = _SOURCE_URL.set(database=TEST_DB_NAME)
+    engine = create_async_engine(test_url, future=True)
+    try:
+        yield async_sessionmaker(
+            bind=engine,
+            class_=AsyncSession,
+            expire_on_commit=False,
+        )
     finally:
         await engine.dispose()

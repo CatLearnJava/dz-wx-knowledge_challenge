@@ -60,3 +60,18 @@ class QuizGenerateResponse(BaseModel):
         default=None,
         description="配图相关的提示信息（如未登录/额度已用完/部分题目未配图等），无异常时为 None",
     )
+
+
+class QuizTaskCreateResponse(BaseModel):
+    """异步出题任务创建响应（对齐原项目契约）。"""
+
+    task_id: str
+
+
+class QuizTaskStatusResponse(BaseModel):
+    """异步出题任务轮询响应（对齐原项目契约）。"""
+
+    task_id: str
+    status: Literal["pending", "running", "completed", "failed"]
+    result: QuizGenerateResponse | None = None
+    error_message: str | None = None
