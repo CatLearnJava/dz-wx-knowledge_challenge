@@ -67,6 +67,8 @@ interface ActiveQuizTask {
 const inputValue = ref('')
 const loading = ref(false)
 const loadingTipIndex = ref(0)
+// 后端轮询返回的阶段提示（联网搜索降级/模型出题重试）；为空时回退本地轮播 tips
+const progressMessage = ref('')
 const historyList = ref<HistoryCardItem[]>([])
 
 const questionCountOptions = [3, 4, 5, 6, 7, 8, 9, 10]
@@ -97,6 +99,7 @@ const difficultyLabel = computed(
 const nickname = computed(() => userInfo.value.nickname || '学习者')
 const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
 const loadingTip = computed(() => LOADING_TIPS[loadingTipIndex.value])
+const loadingText = computed(() => progressMessage.value || loadingTip.value)
 
 let tipTimer: ReturnType<typeof setInterval> | null = null
 
@@ -114,6 +117,7 @@ function stopLoadingTips() {
     tipTimer = null
   }
   loadingTipIndex.value = 0
+  progressMessage.value = ''
 }
 
 // 当前首页出题流程令牌：发起新流程或页面卸载后，旧流程的异步响应自动失效
@@ -275,6 +279,8 @@ async function pollQuizTask(
       await waitForPageVisible()
       if (currentRunId !== runId) return null
     }
+    // 展示后端阶段提示（搜索降级/模型重试）；无提示时回退本地轮播 tips
+    progressMessage.value = statusRes.progress_message ?? ''
 
     if (statusRes.status === 'completed') {
       if (!statusRes.result) {
@@ -554,7 +560,7 @@ function handleHistoryClick(item: HistoryCardItem) {
           v-debounce="{ handler: handleGenerate, delay: 300 }"
         >
           <template v-if="loading">
-            <text class="generate-btn__text">{{ loadingTip }}</text>
+            <text class="generate-btn__text">{{ loadingText }}</text>
             <view class="loading-dots">
               <view
                 v-for="n in 3"
@@ -577,7 +583,7 @@ function handleHistoryClick(item: HistoryCardItem) {
           @click="handleGenerateDebounced"
         >
           <template v-if="loading">
-            <text class="generate-btn__text">{{ loadingTip }}</text>
+            <text class="generate-btn__text">{{ loadingText }}</text>
             <view class="loading-dots">
               <view
                 v-for="n in 3"

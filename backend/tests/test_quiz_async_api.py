@@ -14,7 +14,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.db.models import QuizSession, QuizTask, User
 from app.db.session import get_db
-from app.llm.errors import LLMProviderTimeoutError
+from app.llm.errors import LLMProviderResponseParseError, LLMProviderTimeoutError
 from app.main import app
 from app.modules.quiz import service as quiz_service
 from app.modules.quiz.llm_output_schemas import QuizOutput
@@ -82,7 +82,7 @@ async def wait_for_task_final(client, task_id: str, timeout: float = 5.0) -> dic
 def _stub_web_search(monkeypatch):
     """默认关闭真实联网搜索，避免单测访问外部 Tavily。"""
 
-    async def fake_fetch_search_context(user_input: str) -> str:
+    async def fake_fetch_search_context(user_input: str, **kwargs) -> str:
         return ""
 
     monkeypatch.setattr(
@@ -116,7 +116,7 @@ async def test_create_task_guest_immediate_return_and_complete(
     release = asyncio.Event()
     captured: dict = {}
 
-    async def fake_fetch_search_context(user_input: str) -> str:
+    async def fake_fetch_search_context(user_input: str, **kwargs) -> str:
         captured["search_input"] = user_input
         return "联网搜索资料：Python 函数基础"
 
@@ -150,6 +150,7 @@ async def test_create_task_guest_immediate_return_and_complete(
     running = await client.get(f"/api/v1/quiz/task/{task_id}")
     assert running.json()["data"]["status"] == "running"
     assert running.json()["data"]["result"] is None
+    assert running.json()["data"]["progress_message"] == "AI 正在生成题目"
 
     release.set()
     final = await wait_for_task_final(client, task_id)
@@ -157,6 +158,7 @@ async def test_create_task_guest_immediate_return_and_complete(
     assert final["task_id"] == task_id
     assert final["status"] == "completed"
     assert final["error_message"] is None
+    assert final["progress_message"] is None
     result = final["result"]
     assert set(result.keys()) == {
         "quiz_id",
@@ -408,6 +410,132 @@ async def test_task_timeout_marks_failed(client, db_session, monkeypatch):
     assert final["error_message"] == "出题任务超时，请稍后重试"
 
 
+async def test_task_reports_search_degraded_progress_message(
+    client, db_session, monkeypatch
+):
+    output = make_quiz_output()
+    started = asyncio.Event()
+    release = asyncio.Event()
+    captured: dict = {}
+
+    async def fake_fetch_search_context(user_input: str, *, on_degraded=None) -> str:
+        if on_degraded is not None:
+            on_degraded("联网搜索失败，已降级为直接出题")
+        return ""
+
+    async def fake_generate_quiz(**kwargs):
+        captured["generate_kwargs"] = kwargs
+        started.set()
+        await release.wait()
+        return output
+
+    monkeypatch.setattr(
+        quiz_service, "fetch_search_context", fake_fetch_search_context
+    )
+    monkeypatch.setattr(quiz_service, "generate_quiz", fake_generate_quiz)
+
+    response = await client.post(
+        "/api/v1/quiz/generate/async", json={"user_input": "Python 函数"}
+    )
+    task_id = response.json()["data"]["task_id"]
+    await asyncio.wait_for(started.wait(), timeout=2)
+
+    running = await client.get(f"/api/v1/quiz/task/{task_id}")
+    data = running.json()["data"]
+    assert data["status"] == "running"
+    assert data["progress_message"] == "联网搜索失败，已降级为直接出题"
+
+    release.set()
+    final = await wait_for_task_final(client, task_id)
+    assert final["status"] == "completed"
+    assert final["progress_message"] is None
+    assert captured["generate_kwargs"]["search_context"] == ""
+    assert task_id not in quiz_service._task_progress
+
+
+async def test_task_llm_parse_failure_retries_once_without_search_context(
+    client, db_session, monkeypatch
+):
+    output = make_quiz_output()
+    calls: list[dict] = []
+    retry_started = asyncio.Event()
+    release_retry = asyncio.Event()
+
+    async def fake_fetch_search_context(user_input: str, **kwargs) -> str:
+        return "联网搜索资料：Python 函数基础"
+
+    async def fake_generate_quiz(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise LLMProviderResponseParseError(
+                provider="deepseek",
+                model="deepseek-chat",
+                raw_error="empty structured output",
+            )
+        retry_started.set()
+        await release_retry.wait()
+        return output
+
+    monkeypatch.setattr(
+        quiz_service, "fetch_search_context", fake_fetch_search_context
+    )
+    monkeypatch.setattr(quiz_service, "generate_quiz", fake_generate_quiz)
+
+    response = await client.post(
+        "/api/v1/quiz/generate/async", json={"user_input": "Python 函数"}
+    )
+    task_id = response.json()["data"]["task_id"]
+    await asyncio.wait_for(retry_started.wait(), timeout=2)
+
+    running = await client.get(f"/api/v1/quiz/task/{task_id}")
+    assert running.json()["data"]["progress_message"] == "模型出题响应异常，正在重试"
+
+    release_retry.set()
+    final = await wait_for_task_final(client, task_id)
+    assert final["status"] == "completed"
+    assert len(calls) == 2
+    assert calls[0]["search_context"] == "联网搜索资料：Python 函数基础"
+    assert calls[1]["search_context"] == ""
+    assert task_id not in quiz_service._task_progress
+
+
+async def test_task_llm_parse_failure_retries_only_once_then_failed(
+    client, db_session, monkeypatch
+):
+    calls: list[dict] = []
+
+    async def fake_fetch_search_context(user_input: str, **kwargs) -> str:
+        return "联网搜索资料：Python 函数基础"
+
+    async def fake_generate_quiz(**kwargs):
+        calls.append(kwargs)
+        raise LLMProviderResponseParseError(
+            provider="deepseek",
+            model="deepseek-chat",
+            raw_error="empty structured output",
+        )
+
+    monkeypatch.setattr(
+        quiz_service, "fetch_search_context", fake_fetch_search_context
+    )
+    monkeypatch.setattr(quiz_service, "generate_quiz", fake_generate_quiz)
+
+    response = await client.post(
+        "/api/v1/quiz/generate/async", json={"user_input": "Python 函数"}
+    )
+    task_id = response.json()["data"]["task_id"]
+    final = await wait_for_task_final(client, task_id)
+
+    assert final["status"] == "failed"
+    assert final["result"] is None
+    assert final["error_message"] == "题库生成失败：大模型响应解析失败"
+    assert final["progress_message"] is None
+    assert len(calls) == 2
+    assert calls[0]["search_context"] == "联网搜索资料：Python 函数基础"
+    assert calls[1]["search_context"] == ""
+    assert task_id not in quiz_service._task_progress
+
+
 async def test_task_status_pending_shape_and_not_found(client, db_session):
     pending = QuizTask(
         task_id="task_pending00001",
@@ -427,6 +555,7 @@ async def test_task_status_pending_shape_and_not_found(client, db_session):
         "status": "pending",
         "result": None,
         "error_message": None,
+        "progress_message": None,
     }
 
     missing = await client.get("/api/v1/quiz/task/task_missing00001")

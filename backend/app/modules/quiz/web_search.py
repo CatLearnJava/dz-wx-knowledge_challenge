@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Literal
 
 from langchain.agents import create_agent
@@ -37,6 +37,13 @@ logger = get_logger(__name__)
 _MAX_EXTRACT_URLS = 5
 # 搜索 Agent 未找到资料时的固定输出标记，命中则降级为空上下文
 _NOT_FOUND_MARKER = "未找到相关资料"
+
+# 搜索降级原因提示（展示给前端的 loading 文案，不包含内部异常细节）
+_SEARCH_DEGRADED_DISABLED_MESSAGE = "联网搜索未开启，直接开始出题"
+_SEARCH_DEGRADED_NO_KEY_MESSAGE = "联网搜索未配置，直接开始出题"
+_SEARCH_DEGRADED_TIMEOUT_MESSAGE = "联网搜索超时，已降级为直接出题"
+_SEARCH_DEGRADED_ERROR_MESSAGE = "联网搜索失败，已降级为直接出题"
+_SEARCH_DEGRADED_EMPTY_MESSAGE = "联网搜索无结果，已降级为直接出题"
 
 _SEARCH_DEPTHS = frozenset({"basic", "advanced", "fast", "ultra-fast"})
 _SEARCH_TOPICS = frozenset({"general", "news", "finance"})
@@ -589,19 +596,34 @@ async def _run_search_agent(*, user_input: str, budget: _ToolBudget) -> str:
     return _extract_final_answer(messages)
 
 
-async def fetch_search_context(user_input: str) -> str:
+def _notify_degraded(
+    on_degraded: Callable[[str], None] | None, message: str
+) -> None:
+    if on_degraded is not None:
+        on_degraded(message)
+
+
+async def fetch_search_context(
+    user_input: str,
+    *,
+    on_degraded: Callable[[str], None] | None = None,
+) -> str:
     """获取联网搜索参考资料（关键词搜索或网页 URL 提取由搜索 Agent 自主决定）。
 
     何时调用：同步/异步出题在内容过滤与 doc_id 校验通过后调用；任何失败均降级为空串。
+    ``on_degraded`` 可选回调：搜索未开启/未配置/超时/异常/无结果时接收用户可读的原因文案，
+    供异步任务把当前阶段提示透传给前端。
     """
     settings = get_settings()
     if not settings.enable_web_search:
         logger.info(
             "联网搜索已关闭（ENABLE_WEB_SEARCH=false），跳过搜索并降级为空上下文"
         )
+        _notify_degraded(on_degraded, _SEARCH_DEGRADED_DISABLED_MESSAGE)
         return ""
     if not (settings.tavily_api_key or "").strip():
         logger.warning("未配置 TAVILY_API_KEY，跳过联网搜索并降级为空上下文")
+        _notify_degraded(on_degraded, _SEARCH_DEGRADED_NO_KEY_MESSAGE)
         return ""
 
     budget = _ToolBudget(settings.web_search_max_tool_calls)
@@ -622,6 +644,7 @@ async def fetch_search_context(user_input: str) -> str:
             budget.max_calls,
             input_preview,
         )
+        _notify_degraded(on_degraded, _SEARCH_DEGRADED_TIMEOUT_MESSAGE)
         return ""
     except Exception as exc:
         elapsed_ms = (time.perf_counter() - started) * 1000
@@ -635,6 +658,7 @@ async def fetch_search_context(user_input: str) -> str:
             input_preview,
             str(exc)[:200],
         )
+        _notify_degraded(on_degraded, _SEARCH_DEGRADED_ERROR_MESSAGE)
         return ""
 
     elapsed_ms = (time.perf_counter() - started) * 1000
@@ -647,6 +671,7 @@ async def fetch_search_context(user_input: str) -> str:
             budget.max_calls,
             input_preview,
         )
+        _notify_degraded(on_degraded, _SEARCH_DEGRADED_EMPTY_MESSAGE)
         return ""
 
     max_chars = settings.web_search_context_max_chars

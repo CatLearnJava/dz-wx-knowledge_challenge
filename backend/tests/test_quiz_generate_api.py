@@ -12,7 +12,11 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.db.models import QuizSession, User
 from app.db.session import get_db
-from app.llm.errors import LLMProviderError, LLMProviderTimeoutError
+from app.llm.errors import (
+    LLMProviderError,
+    LLMProviderResponseParseError,
+    LLMProviderTimeoutError,
+)
 from app.main import app
 from app.modules.quiz import service as quiz_service
 from app.modules.quiz.llm_output_schemas import QuizOutput
@@ -187,6 +191,76 @@ async def test_generate_passes_search_context_to_llm(client, db_session, monkeyp
     assert captured["generate"]["search_context"] == (
         "联网搜索资料：Python 3.14 发布与性能改进"
     )
+
+
+async def test_generate_retries_once_without_search_context_on_parse_error(
+    client, db_session, monkeypatch
+):
+    output = make_quiz_output()
+    calls: list[dict] = []
+
+    async def fake_fetch_search_context(user_input: str) -> str:
+        return "联网搜索资料：Python 函数基础"
+
+    async def fake_generate_quiz(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise LLMProviderResponseParseError(
+                provider="deepseek",
+                model="deepseek-chat",
+                raw_error="empty structured output",
+            )
+        return output
+
+    monkeypatch.setattr(
+        quiz_service, "fetch_search_context", fake_fetch_search_context
+    )
+    monkeypatch.setattr(quiz_service, "generate_quiz", fake_generate_quiz)
+
+    response = await client.post(
+        "/api/v1/quiz/generate",
+        json={"user_input": "Python 函数", "question_count": 3},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["code"] == 0
+    assert body["data"]["title"] == output.title
+    assert len(calls) == 2
+    assert calls[0]["search_context"] == "联网搜索资料：Python 函数基础"
+    assert calls[1]["search_context"] == ""
+
+
+async def test_generate_parse_error_fails_after_single_retry(
+    client, db_session, monkeypatch
+):
+    calls: list[dict] = []
+
+    async def fake_fetch_search_context(user_input: str) -> str:
+        return "联网搜索资料"
+
+    async def fake_generate_quiz(**kwargs):
+        calls.append(kwargs)
+        raise LLMProviderResponseParseError(
+            provider="deepseek",
+            model="deepseek-chat",
+            raw_error="empty structured output",
+        )
+
+    monkeypatch.setattr(
+        quiz_service, "fetch_search_context", fake_fetch_search_context
+    )
+    monkeypatch.setattr(quiz_service, "generate_quiz", fake_generate_quiz)
+
+    response = await client.post(
+        "/api/v1/quiz/generate", json={"user_input": "Python 函数"}
+    )
+
+    assert response.status_code == 500
+    assert response.json()["code"] == 5001
+    assert response.json()["message"] == "题库生成失败：大模型响应解析失败"
+    assert len(calls) == 2
+    assert calls[1]["search_context"] == ""
 
 
 async def test_generate_logged_in_saves_quiz_session(client, db_session, monkeypatch):

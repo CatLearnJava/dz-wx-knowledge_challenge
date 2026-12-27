@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -16,9 +17,10 @@ from app.common.exceptions import (
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.session import AsyncSessionLocal
-from app.llm.errors import LLMProviderError
+from app.llm.errors import LLMProviderError, LLMProviderResponseParseError
 from app.modules.quiz import repository, task_repository
 from app.modules.quiz.llm import generate_quiz
+from app.modules.quiz.llm_output_schemas import QuizOutput
 from app.modules.quiz.schemas import (
     QuizGenerateRequest,
     QuizGenerateResponse,
@@ -36,6 +38,22 @@ _STALE_TASK_ERROR_MESSAGE = "服务重启导致任务中断，请重试"
 _QUIZ_TASK_TIMEOUT_ERROR_MESSAGE = "出题任务超时，请稍后重试"
 _QUIZ_TASK_GENERIC_ERROR_MESSAGE = "题库生成失败，请稍后重试"
 
+# 出题任务进行中的阶段提示（进程内状态，供轮询接口返回给前端按钮展示）
+_TASK_PENDING_PROGRESS_MESSAGE = "AI 正在准备出题任务"
+_SEARCH_PROGRESS_MESSAGE = "AI 正在联网搜索题目"
+_GENERATE_PROGRESS_MESSAGE = "AI 正在生成题目"
+_LLM_RETRY_PROGRESS_MESSAGE = "模型出题响应异常，正在重试"
+
+_task_progress: dict[str, str] = {}
+
+
+def _set_task_progress(task_id: str, message: str) -> None:
+    _task_progress[task_id] = message
+
+
+def _clear_task_progress(task_id: str) -> None:
+    _task_progress.pop(task_id, None)
+
 
 def _validate_quiz_request(req: QuizGenerateRequest) -> None:
     """请求前置校验：内容过滤与 doc_id 拒绝（同步/异步共用，失败不建任务）。"""
@@ -45,6 +63,47 @@ def _validate_quiz_request(req: QuizGenerateRequest) -> None:
     # T02 不做知识库/RAG：doc_id 非空时显式拒绝，避免静默忽略误导调用方
     if req.doc_id is not None:
         raise KnowledgeBaseError("知识库出题功能暂未开放，请稍后重试")
+
+
+async def _generate_quiz_with_retry(
+    *,
+    user_input: str,
+    question_count: int,
+    difficulty: str,
+    search_context: str,
+    on_retry: Callable[[], None] | None = None,
+) -> QuizOutput:
+    """调用出题 LLM；结构化解析失败时仅重试一次。
+
+    重试策略：
+    - 仅对 ``LLMProviderResponseParseError``（模型返回空/无法解析的结构化结果）重试；
+      网络超时、鉴权、限流等错误不在这里重试，避免放大故障；
+    - 有联网搜索资料时，重试降级为 ``search_context=""``（不带资料重新出题）；
+      无资料时按原参数重试一次；
+    - 最多重试一次，二次失败由调用方按原逻辑转业务失败。
+    """
+    try:
+        return await generate_quiz(
+            user_input=user_input,
+            question_count=question_count,
+            difficulty=difficulty,
+            search_context=search_context,
+        )
+    except LLMProviderResponseParseError as exc:
+        logger.warning(
+            "出题 LLM 结构化输出解析失败，仅重试一次：search_context_chars=%s message=%s",
+            len(search_context),
+            exc.message,
+        )
+        if on_retry is not None:
+            on_retry()
+        fallback_context = "" if search_context else search_context
+        return await generate_quiz(
+            user_input=user_input,
+            question_count=question_count,
+            difficulty=difficulty,
+            search_context=fallback_context,
+        )
 
 
 async def handle_quiz_generate(
@@ -62,7 +121,7 @@ async def handle_quiz_generate(
     )
 
     try:
-        quiz_output = await generate_quiz(
+        quiz_output = await _generate_quiz_with_retry(
             user_input=req.user_input,
             question_count=req.question_count,
             difficulty=req.difficulty,
@@ -128,6 +187,7 @@ async def create_quiz_task(
         question_count=req.question_count,
         difficulty=req.difficulty,
     )
+    _set_task_progress(task_id, _TASK_PENDING_PROGRESS_MESSAGE)
 
     task = asyncio.create_task(_run_quiz_task(task_id, req, user_id))
     _background_tasks.add(task)
@@ -161,11 +221,17 @@ async def get_quiz_task_status(
             )
             result = None
 
+    progress_message = (
+        _task_progress.get(task.task_id)
+        if task.status in ("pending", "running")
+        else None
+    )
     return QuizTaskStatusResponse(
         task_id=task.task_id,
         status=task.status,
         result=result,
         error_message=task.error_message,
+        progress_message=progress_message,
     )
 
 
@@ -176,6 +242,7 @@ async def _fail_quiz_task(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
 ) -> None:
     """在独立会话中把任务置为 failed（失败兜底，不再向外抛异常）。"""
+    _clear_task_progress(task_id)
     factory = session_factory or AsyncSessionLocal
     try:
         async with factory() as session:
@@ -203,7 +270,19 @@ async def _execute_quiz_task(
         await task_repository.update_task_status(session, task_id, status="running")
 
     # 搜索与 LLM 阶段不占用数据库连接：每次落库使用独立短生命周期会话
-    search_context = await fetch_search_context(req.user_input)
+    search_degraded_message: str | None = None
+
+    def on_search_degraded(message: str) -> None:
+        nonlocal search_degraded_message
+        search_degraded_message = message
+        _set_task_progress(task_id, message)
+
+    _set_task_progress(task_id, _SEARCH_PROGRESS_MESSAGE)
+    search_context = await fetch_search_context(
+        req.user_input, on_degraded=on_search_degraded
+    )
+    if search_degraded_message is None:
+        _set_task_progress(task_id, _GENERATE_PROGRESS_MESSAGE)
     logger.info(
         "异步出题任务参考资料获取完成：task_id=%s, search_context_chars=%s",
         task_id,
@@ -211,11 +290,14 @@ async def _execute_quiz_task(
     )
 
     try:
-        quiz_output = await generate_quiz(
+        quiz_output = await _generate_quiz_with_retry(
             user_input=req.user_input,
             question_count=req.question_count,
             difficulty=req.difficulty,
             search_context=search_context,
+            on_retry=lambda: _set_task_progress(
+                task_id, _LLM_RETRY_PROGRESS_MESSAGE
+            ),
         )
     except LLMProviderError as exc:
         logger.error(
@@ -269,6 +351,7 @@ async def _execute_quiz_task(
             status="completed",
             result_json=result.model_dump(),
         )
+        _clear_task_progress(task_id)
     logger.info(
         "异步出题任务完成：task_id=%s, quiz_id=%s", task_id, quiz_id
     )
@@ -306,6 +389,8 @@ async def _run_quiz_task(
             exc,
         )
         await _fail_quiz_task(task_id, _QUIZ_TASK_GENERIC_ERROR_MESSAGE)
+    finally:
+        _clear_task_progress(task_id)
 
 
 async def recover_stale_quiz_tasks() -> int:

@@ -131,6 +131,79 @@ async def test_fetch_search_context_empty_or_not_found_marker_degrades(monkeypat
     assert await web_search.fetch_search_context("不存在的主题") == ""
 
 
+async def test_fetch_search_context_reports_degraded_messages(monkeypatch):
+    messages: list[str] = []
+    monkeypatch.setattr(settings, "enable_web_search", False)
+    assert (
+        await web_search.fetch_search_context(
+            "Python 函数", on_degraded=messages.append
+        )
+        == ""
+    )
+    assert messages == ["联网搜索未开启，直接开始出题"]
+
+    messages.clear()
+    monkeypatch.setattr(settings, "enable_web_search", True)
+    monkeypatch.setattr(settings, "tavily_api_key", "")
+
+    async def fake_run_search_agent(**kwargs):
+        return "不应执行"
+
+    monkeypatch.setattr(web_search, "_run_search_agent", fake_run_search_agent)
+    assert (
+        await web_search.fetch_search_context(
+            "Python 函数", on_degraded=messages.append
+        )
+        == ""
+    )
+    assert messages == ["联网搜索未配置，直接开始出题"]
+
+    messages.clear()
+    monkeypatch.setattr(settings, "tavily_api_key", "test-key")
+    monkeypatch.setattr(settings, "web_search_timeout_seconds", 0.01)
+
+    async def slow_run_search_agent(**kwargs):
+        await asyncio.sleep(1)
+        return "迟到的结果"
+
+    monkeypatch.setattr(web_search, "_run_search_agent", slow_run_search_agent)
+    assert (
+        await web_search.fetch_search_context(
+            "Python 函数", on_degraded=messages.append
+        )
+        == ""
+    )
+    assert messages == ["联网搜索超时，已降级为直接出题"]
+
+    messages.clear()
+
+    async def boom(**kwargs):
+        raise RuntimeError("tavily down")
+
+    monkeypatch.setattr(web_search, "_run_search_agent", boom)
+    assert (
+        await web_search.fetch_search_context(
+            "Python 函数", on_degraded=messages.append
+        )
+        == ""
+    )
+    assert messages == ["联网搜索失败，已降级为直接出题"]
+
+    messages.clear()
+
+    async def not_found_answer(**kwargs):
+        return "未找到相关资料"
+
+    monkeypatch.setattr(web_search, "_run_search_agent", not_found_answer)
+    assert (
+        await web_search.fetch_search_context(
+            "不存在的主题", on_degraded=messages.append
+        )
+        == ""
+    )
+    assert messages == ["联网搜索无结果，已降级为直接出题"]
+
+
 # ---- 工具薄封装：动态参数、上限、截断 ----
 
 

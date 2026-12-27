@@ -56,6 +56,8 @@ export interface QuizTaskStatusResponse {
   status: QuizTaskStatus
   result: QuizGenerateResponse | null
   error_message: string | null
+  /** 任务进行中的阶段提示（搜索降级/模型重试），仅 pending/running 可能有值 */
+  progress_message?: string | null
 }
 
 /**
