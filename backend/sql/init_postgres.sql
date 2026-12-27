@@ -133,12 +133,29 @@ CREATE TABLE IF NOT EXISTS quiz_tasks (
     difficulty     VARCHAR(10)  NOT NULL DEFAULT 'mixed',
     result_json    JSONB        NULL,
     error_message  VARCHAR(500) NULL,
+    idempotency_key VARCHAR(64) NULL,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    CONSTRAINT uk_quiz_tasks_task_id UNIQUE (task_id)
+    CONSTRAINT uk_quiz_tasks_task_id UNIQUE (task_id),
+    CONSTRAINT uk_quiz_tasks_user_idempotency_key
+        UNIQUE (user_id, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS idx_quiz_tasks_user_id ON quiz_tasks (user_id);
 CREATE INDEX IF NOT EXISTS idx_quiz_tasks_status  ON quiz_tasks (status);
+
+-- 已有环境升级(可重复执行): 为旧版 quiz_tasks 表补齐幂等键字段与唯一约束
+ALTER TABLE quiz_tasks ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(64);
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'uk_quiz_tasks_user_idempotency_key'
+    ) THEN
+        ALTER TABLE quiz_tasks
+            ADD CONSTRAINT uk_quiz_tasks_user_idempotency_key
+            UNIQUE (user_id, idempotency_key);
+    END IF;
+END $$;
 
 -- 3.6 知识库文档表
 CREATE TABLE IF NOT EXISTS kb_documents (

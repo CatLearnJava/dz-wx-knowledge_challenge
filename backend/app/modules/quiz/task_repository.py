@@ -8,12 +8,26 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import QuizTask
 
 _STALE_TASK_STATUSES = ("pending", "running")
+# 异步任务创建事务级全局咨询锁 key：串行化「复用判断 + 上限检查 + 插入」
+_TASK_CREATION_LOCK_KEY = 741592831
+
+
+async def acquire_task_creation_lock(session: AsyncSession) -> None:
+    """获取创建任务的 PostgreSQL 事务级咨询锁。
+
+    何时调用：创建异步出题任务前，配合当前 session 事务使用；
+    锁在当前事务 commit/rollback 时自动释放。
+    """
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(:lock_key)"),
+        {"lock_key": _TASK_CREATION_LOCK_KEY},
+    )
 
 
 async def create_task(
@@ -24,6 +38,7 @@ async def create_task(
     user_input: str,
     question_count: int,
     difficulty: str,
+    idempotency_key: str | None = None,
 ) -> QuizTask:
     """新增一条 pending 状态的异步出题任务并落库，返回 ORM 实体。"""
     task = QuizTask(
@@ -33,11 +48,71 @@ async def create_task(
         question_count=question_count,
         difficulty=difficulty,
         status="pending",
+        idempotency_key=idempotency_key,
     )
     session.add(task)
     await session.flush()
     await session.commit()
     return task
+
+
+async def find_by_idempotency_key(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    idempotency_key: str,
+) -> QuizTask | None:
+    """按登录用户 + 幂等键查询任务（唯一约束保证同作用域最多一条）。"""
+    result = await session.execute(
+        select(QuizTask)
+        .where(
+            QuizTask.user_id == user_id,
+            QuizTask.idempotency_key == idempotency_key,
+        )
+        .order_by(QuizTask.id.desc())
+        .limit(1)
+    )
+    return result.scalar_one_or_none()
+
+
+async def find_active_duplicate(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    user_input: str,
+    question_count: int,
+    difficulty: str,
+) -> QuizTask | None:
+    """查找同一登录用户进行中且参数完全相同的异步出题任务。"""
+    result = await session.execute(
+        select(QuizTask)
+        .where(
+            QuizTask.user_id == user_id,
+            QuizTask.status.in_(_STALE_TASK_STATUSES),
+            QuizTask.user_input == user_input,
+            QuizTask.question_count == question_count,
+            QuizTask.difficulty == difficulty,
+        )
+        .order_by(QuizTask.id.desc())
+        .limit(1)
+    )
+    return result.scalar_one_or_none()
+
+
+async def count_active_tasks(
+    session: AsyncSession,
+    *,
+    user_id: int | None = None,
+) -> int:
+    """统计进行中的异步出题任务数量；user_id 为空时统计全局。"""
+    stmt = (
+        select(func.count())
+        .select_from(QuizTask)
+        .where(QuizTask.status.in_(_STALE_TASK_STATUSES))
+    )
+    if user_id is not None:
+        stmt = stmt.where(QuizTask.user_id == user_id)
+    return int((await session.execute(stmt)).scalar_one())
 
 
 async def get_task(session: AsyncSession, task_id: str) -> QuizTask | None:

@@ -78,6 +78,13 @@ class Settings(BaseSettings):
     web_search_default_country: str = Field(default="china")
     # 异步出题任务总超时（秒，覆盖搜索 + 出题 LLM）
     quiz_task_timeout_seconds: float = Field(default=180.0, gt=0)
+    # 出题接口防重与限流（T14）
+    # 单个身份（登录用户 ID 或游客 IP）每分钟允许发起的出题请求次数（同步 + 异步共享窗口）
+    quiz_generate_rate_limit_per_minute: int = Field(default=10, ge=1)
+    # 单个登录用户同时进行中的异步出题任务上限（pending/running）
+    quiz_max_active_tasks_per_user: int = Field(default=2, ge=1)
+    # 全局同时进行中的异步出题任务上限（pending/running）
+    quiz_max_active_tasks_global: int = Field(default=20, ge=1)
 
     # JWT 签发/解析密钥（与源项目同算法 HS256；生产环境必须替换为强随机值）
     jwt_secret: str = Field(default="change-me-in-production")

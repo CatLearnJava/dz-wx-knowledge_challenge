@@ -20,7 +20,9 @@ class ErrorCode(IntEnum):
     FORBIDDEN = 4030
     NOT_FOUND = 4040
     METHOD_NOT_ALLOWED = 4050
+    CONFLICT = 4090
     VALIDATION_ERROR = 4220
+    RATE_LIMITED = 4290
 
     INTERNAL_ERROR = 5000
     QUIZ_GENERATION_FAILED = 5001
@@ -66,6 +68,22 @@ class NotFoundError(AppError):
     default_message = "资源不存在"
 
 
+class ConflictError(AppError):
+    """请求冲突：409 / 4090（如幂等键被不同请求复用）。"""
+
+    status_code = 409
+    code = int(ErrorCode.CONFLICT)
+    default_message = "请求冲突，请检查后重试"
+
+
+class RateLimitError(AppError):
+    """请求过于频繁或并发任务超限：429 / 4290。"""
+
+    status_code = 429
+    code = int(ErrorCode.RATE_LIMITED)
+    default_message = "请求过于频繁，请稍后再试"
+
+
 class ContentFilterError(AppError):
     """内容过滤异常：400 / 4000。"""
 
@@ -104,6 +122,8 @@ __all__ = [
     "AuthenticationError",
     "PermissionDeniedError",
     "NotFoundError",
+    "ConflictError",
+    "RateLimitError",
     "ContentFilterError",
     "KnowledgeBaseError",
     "QuizGenerationError",

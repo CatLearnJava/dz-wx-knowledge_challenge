@@ -44,6 +44,7 @@ class QuizTask(Base):
     )
     result_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -53,6 +54,11 @@ class QuizTask(Base):
 
     __table_args__ = (
         UniqueConstraint("task_id", name="uk_quiz_tasks_task_id"),
+        UniqueConstraint(
+            "user_id",
+            "idempotency_key",
+            name="uk_quiz_tasks_user_idempotency_key",
+        ),
         CheckConstraint(
             "status IN ('pending', 'running', 'completed', 'failed')",
             name="ck_quiz_tasks_status",

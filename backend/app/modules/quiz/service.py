@@ -6,16 +6,21 @@ import asyncio
 import uuid
 from collections.abc import Callable
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.common.content_filter import check_content
 from app.common.exceptions import (
+    ConflictError,
     ContentFilterError,
     KnowledgeBaseError,
     QuizGenerationError,
+    RateLimitError,
 )
+from app.common.rate_limit import quiz_generate_rate_limiter
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.db.models import QuizTask
 from app.db.session import AsyncSessionLocal
 from app.llm.errors import LLMProviderError, LLMProviderResponseParseError
 from app.modules.quiz import repository, task_repository
@@ -65,6 +70,43 @@ def _validate_quiz_request(req: QuizGenerateRequest) -> None:
         raise KnowledgeBaseError("知识库出题功能暂未开放，请稍后重试")
 
 
+def _rate_limit_identity(user_id: int | None, client_ip: str) -> str:
+    """限流身份：登录用户按 ID，游客按客户端 IP。"""
+    if user_id is not None:
+        return f"user:{user_id}"
+    return f"ip:{client_ip or 'unknown'}"
+
+
+def _enforce_generate_rate_limit(
+    *,
+    user_id: int | None,
+    client_ip: str = "unknown",
+) -> None:
+    """同步/异步出题入口共享的滑动窗口限流；超限抛 429 / 4290。"""
+    settings = get_settings()
+    identity = _rate_limit_identity(user_id, client_ip)
+    if not quiz_generate_rate_limiter.allow(
+        identity,
+        limit=settings.quiz_generate_rate_limit_per_minute,
+        window_seconds=60.0,
+    ):
+        logger.warning(
+            "出题请求触发频率限制：identity=%s limit=%s/min",
+            identity,
+            settings.quiz_generate_rate_limit_per_minute,
+        )
+        raise RateLimitError("请求过于频繁，请稍后再试")
+
+
+def _is_same_task_request(task: QuizTask, req: QuizGenerateRequest) -> bool:
+    """判断已有任务是否与当前请求的出题参数完全一致。"""
+    return (
+        task.user_input == req.user_input
+        and task.question_count == req.question_count
+        and task.difficulty == req.difficulty
+    )
+
+
 async def _generate_quiz_with_retry(
     *,
     user_input: str,
@@ -110,9 +152,12 @@ async def handle_quiz_generate(
     session: AsyncSession,
     req: QuizGenerateRequest,
     user_id: int | None = None,
+    *,
+    client_ip: str = "unknown",
 ) -> QuizGenerateResponse:
-    """同步出题：内容过滤 → doc_id 校验 → 联网搜索(可降级) → 调 LLM → 可选落库 → 统一响应。"""
+    """同步出题：校验 → 限流 → 搜索(可降级) → 调 LLM → 可选落库 → 统一响应。"""
     _validate_quiz_request(req)
+    _enforce_generate_rate_limit(user_id=user_id, client_ip=client_ip)
 
     # 联网搜索内部已做开关/超时/异常降级，失败时返回空串，不阻断出题
     search_context = await fetch_search_context(req.user_input)
@@ -174,19 +219,119 @@ async def create_quiz_task(
     session: AsyncSession,
     req: QuizGenerateRequest,
     user_id: int | None = None,
+    *,
+    client_ip: str = "unknown",
+    idempotency_key: str | None = None,
 ) -> QuizTaskCreateResponse:
-    """创建异步出题任务：前置校验 → 写入 quiz_tasks(pending) → 启动后台协程 → 立即返回 task_id。"""
+    """创建异步出题任务：校验 → 限流 → 幂等/进行中复用与上限检查 → 落库 → 启动后台协程。"""
     _validate_quiz_request(req)
+    _enforce_generate_rate_limit(user_id=user_id, client_ip=client_ip)
+
+    settings = get_settings()
+    # 幂等键只对登录用户生效，避免不同游客之间因相同 key 串用任务
+    stored_idempotency_key = idempotency_key if user_id is not None else None
+
+    await task_repository.acquire_task_creation_lock(session)
+    if user_id is not None:
+        if stored_idempotency_key is not None:
+            existing = await task_repository.find_by_idempotency_key(
+                session,
+                user_id=user_id,
+                idempotency_key=stored_idempotency_key,
+            )
+            if existing is not None:
+                if not _is_same_task_request(existing, req):
+                    await session.rollback()
+                    logger.warning(
+                        "幂等键被不同请求复用：user_id=%s idempotency_key=%s",
+                        user_id,
+                        stored_idempotency_key,
+                    )
+                    raise ConflictError("幂等键已被不同请求使用")
+                reused_task_id = existing.task_id
+                reused_status = existing.status
+                await session.rollback()
+                logger.info(
+                    "命中幂等键，复用已有异步出题任务：task_id=%s user_id=%s status=%s",
+                    reused_task_id,
+                    user_id,
+                    reused_status,
+                )
+                return QuizTaskCreateResponse(task_id=reused_task_id)
+
+        active_duplicate = await task_repository.find_active_duplicate(
+            session,
+            user_id=user_id,
+            user_input=req.user_input,
+            question_count=req.question_count,
+            difficulty=req.difficulty,
+        )
+        if active_duplicate is not None:
+            reused_task_id = active_duplicate.task_id
+            await session.rollback()
+            logger.info(
+                "复用进行中的相同异步出题任务：task_id=%s user_id=%s",
+                reused_task_id,
+                user_id,
+            )
+            return QuizTaskCreateResponse(task_id=reused_task_id)
+
+        user_active_count = await task_repository.count_active_tasks(
+            session, user_id=user_id
+        )
+        if user_active_count >= settings.quiz_max_active_tasks_per_user:
+            await session.rollback()
+            logger.warning(
+                "用户进行中出题任务达到上限：user_id=%s active=%s limit=%s",
+                user_id,
+                user_active_count,
+                settings.quiz_max_active_tasks_per_user,
+            )
+            raise RateLimitError("当前进行中的出题任务较多，请稍后再试")
+
+    total_active_count = await task_repository.count_active_tasks(session)
+    if total_active_count >= settings.quiz_max_active_tasks_global:
+        await session.rollback()
+        logger.warning(
+            "全局进行中出题任务达到上限：active=%s limit=%s",
+            total_active_count,
+            settings.quiz_max_active_tasks_global,
+        )
+        raise RateLimitError("当前出题请求较多，请稍后再试")
 
     task_id = f"task_{uuid.uuid4().hex[:12]}"
-    await task_repository.create_task(
-        session,
-        task_id=task_id,
-        user_id=user_id,
-        user_input=req.user_input,
-        question_count=req.question_count,
-        difficulty=req.difficulty,
-    )
+    try:
+        await task_repository.create_task(
+            session,
+            task_id=task_id,
+            user_id=user_id,
+            user_input=req.user_input,
+            question_count=req.question_count,
+            difficulty=req.difficulty,
+            idempotency_key=stored_idempotency_key,
+        )
+    except IntegrityError:
+        # 兜底：幂等键唯一约束冲突时返回已存在任务；其他完整性错误继续抛出
+        await session.rollback()
+        if user_id is not None and stored_idempotency_key is not None:
+            existing = await task_repository.find_by_idempotency_key(
+                session,
+                user_id=user_id,
+                idempotency_key=stored_idempotency_key,
+            )
+            if existing is not None:
+                if not _is_same_task_request(existing, req):
+                    await session.rollback()
+                    raise ConflictError("幂等键已被不同请求使用")
+                reused_task_id = existing.task_id
+                await session.rollback()
+                logger.info(
+                    "幂等键唯一约束冲突，复用已有异步出题任务：task_id=%s user_id=%s",
+                    reused_task_id,
+                    user_id,
+                )
+                return QuizTaskCreateResponse(task_id=reused_task_id)
+        raise
     _set_task_progress(task_id, _TASK_PENDING_PROGRESS_MESSAGE)
 
     task = asyncio.create_task(_run_quiz_task(task_id, req, user_id))
