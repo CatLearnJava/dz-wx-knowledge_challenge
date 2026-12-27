@@ -2,7 +2,8 @@
  * 出题模块：题目相关类型定义与 /quiz 接口请求。
  *
  * 何时调用：
- * - 极简入口页点击“生成题目”时调用 generateQuiz()；
+ * - 极简入口页点击“生成题目”时调用 createQuizTask() + getQuizTaskStatus() 异步出题；
+ * - 兼容保留同步出题 generateQuiz()；
  * - 入口页、闯关页通过导入本文件的类型获得题目与答题记录结构。
  */
 
@@ -44,9 +45,60 @@ export interface AnswerRecord {
   duration_ms: number
 }
 
+export type QuizTaskStatus = 'pending' | 'running' | 'completed' | 'failed'
+
+export interface QuizTaskCreateResponse {
+  task_id: string
+}
+
+export interface QuizTaskStatusResponse {
+  task_id: string
+  status: QuizTaskStatus
+  result: QuizGenerateResponse | null
+  error_message: string | null
+}
+
 /**
- * 何时调用：极简入口页点击“生成题目”时调用。
- * 对齐后端 POST /api/v1/quiz/generate；MVP 不生成配图，固定 generate_images=false。
+ * 何时调用：首页点击“开始生成题目”后，先创建异步出题任务拿到 task_id。
+ * 对齐后端 POST /api/v1/quiz/generate/async；该接口只建任务并立即返回。
+ */
+export function createQuizTask(
+  userInput: string,
+  questionCount = 5,
+  difficulty: Difficulty = 'mixed',
+): Promise<QuizTaskCreateResponse> {
+  return request<QuizTaskCreateResponse>('/quiz/generate/async', {
+    method: 'POST',
+    data: {
+      user_input: userInput,
+      question_count: questionCount,
+      difficulty,
+      generate_images: false,
+    },
+    timeout: 30000,
+  })
+}
+
+/**
+ * 何时调用：创建异步任务后按间隔轮询任务状态，直到 completed 或 failed。
+ * 对齐后端 GET /api/v1/quiz/task/{task_id}；只查询状态，不会重新触发任务。
+ */
+export function getQuizTaskStatus(
+  taskId: string,
+): Promise<QuizTaskStatusResponse> {
+  return request<QuizTaskStatusResponse>(
+    `/quiz/task/${encodeURIComponent(taskId)}`,
+    {
+      method: 'GET',
+      timeout: 10000,
+    },
+  )
+}
+
+/**
+ * 何时调用：保留的同步出题接口，对齐后端 POST /api/v1/quiz/generate；
+ * 首页当前使用 createQuizTask + 轮询，避免长请求被小程序/网关掐断。
+ * MVP 不生成配图，固定 generate_images=false。
  */
 export function generateQuiz(
   userInput: string,
