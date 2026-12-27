@@ -1,18 +1,13 @@
 /**
- * 用户模块：当前用户资料查询与本地缓存刷新。
+ * 用户模块：当前用户资料查询与编辑接口（接口调用时机由 Pinia 用户 Store 统一编排）。
  *
  * 何时调用：
- * - 首页 / 闯关页 / 我的页 onShow 时调用 refreshCurrentUser() 获取最新昵称与 total_xp；
- * - getUserInfo() 对齐后端 GET /api/v1/users/me。
+ * - Pinia 用户 Store 的 initialize/updateProfile/refreshUserInfo 内部调用；
+ * - getMe() 对齐后端 GET /api/v1/users/me，updateMe() 对齐 PUT /api/v1/users/me。
  */
 
 import { request } from '../api'
-import {
-  getCachedUser,
-  setCachedUser,
-  waitForLogin,
-  type UserBrief,
-} from './auth'
+import type { UserBrief } from './auth'
 
 export type UserInfo = UserBrief & {
   quiz_count: number
@@ -20,7 +15,7 @@ export type UserInfo = UserBrief & {
   average_accuracy: number
 }
 
-export const DEFAULT_USER: UserBrief = {
+export const DEFAULT_USER: UserInfo = {
   id: 0,
   username: null,
   nickname: '学习者',
@@ -49,20 +44,4 @@ export function updateMe(payload: UpdateProfilePayload): Promise<UserInfo> {
     method: 'PUT',
     data: { ...payload },
   })
-}
-
-/**
- * 何时调用：页面 onShow 需要刷新用户资料/经验值，或报告生成成功后同步最新 XP。
- * 登录失败（游客态）或网络异常时回退到本地缓存，不阻断页面渲染。
- */
-export async function refreshCurrentUser(): Promise<UserBrief> {
-  const cached = getCachedUser()
-  try {
-    await waitForLogin()
-    const fresh = await getMe()
-    setCachedUser(fresh)
-    return fresh
-  } catch {
-    return cached ?? { ...DEFAULT_USER }
-  }
 }

@@ -7,12 +7,10 @@ import type {
   QuizGenerateResponse,
 } from '../../services/modules/quiz'
 import { isLoggedIn } from '../../services/api'
-import {
-  saveHistoryEntry,
-  type QuizGenerationSettings,
-} from '../../utils/quiz-history'
+import { useHistoryStore, type QuizGenerationSettings } from '../../stores/history'
 import { useTheme } from '../../composables/useTheme'
-import { useUserInfo } from '../../composables/useUserInfo'
+import { storeToRefs } from 'pinia'
+import { useUserStore } from '../../stores/user'
 import AnswerFeedback from '../../components/answer-feedback/answer-feedback.vue'
 import OptionCard, {
   type OptionState,
@@ -26,7 +24,9 @@ const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
 const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
 
 const { themeClass, applyNativeTheme } = useTheme()
-const { userInfo, refreshUserInfo } = useUserInfo()
+const userStore = useUserStore()
+const { userInfo } = storeToRefs(userStore)
+const historyStore = useHistoryStore()
 
 const quizData = ref<QuizGenerateResponse | null>(null)
 let quizSettings: QuizGenerationSettings | undefined
@@ -52,7 +52,6 @@ const correctCount = computed(
 
 onShow(() => {
   applyNativeTheme()
-  void refreshUserInfo()
 })
 
 // 未完成全部题目就退出时：放弃本次闯关并清理当前轮次缓存（不写历史、不生成报告、不结算 XP）
@@ -155,7 +154,7 @@ function handleSubmit() {
 
   // 全部题目答完时先写入本地闯关历史（报告生成后回填 report，首页/我的页即可统计与回看）
   if (quizData.value && orderedRecords.length === questions.value.length) {
-    saveHistoryEntry({
+    historyStore.saveLocalEntry({
       quizData: quizData.value,
       answerRecords: orderedRecords,
       settings: quizSettings,

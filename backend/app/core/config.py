@@ -58,6 +58,27 @@ class Settings(BaseSettings):
     # 模型实例缓存 TTL（秒）；设为 0 关闭缓存
     llm_cache_ttl_seconds: float = Field(default=3600.0, ge=0)
 
+    # Tavily 联网搜索（AI 出题参考资料，T13 新增）
+    tavily_api_key: str = Field(default="")
+    # 全局联网搜索开关（默认开启）；关闭后不调用 Tavily，搜索上下文为空，出题不受影响
+    enable_web_search: bool = Field(default=True)
+    # 搜索 Agent 整体超时（秒）
+    web_search_timeout_seconds: float = Field(default=30.0, gt=0)
+    # 单次搜索结果条数硬上限（AI 可动态设置 1~该值）
+    web_search_max_results: int = Field(default=5, ge=1, le=20)
+    # 搜索 Agent 最多工具调用次数（AI 自主决定调用时机，代码兜底上限）
+    web_search_max_tool_calls: int = Field(default=4, ge=1, le=10)
+    # 注入出题 Prompt 的搜索参考资料最大字符数
+    web_search_context_max_chars: int = Field(default=4000, ge=100)
+    # 单条搜索结果正文/摘要截断长度
+    web_search_result_item_max_chars: int = Field(default=1200, ge=50)
+    # 单个 URL 提取正文截断长度
+    web_search_extract_item_max_chars: int = Field(default=1500, ge=50)
+    # 搜索地区默认值（先只支持国内；设为空则不传 country）
+    web_search_default_country: str = Field(default="china")
+    # 异步出题任务总超时（秒，覆盖搜索 + 出题 LLM）
+    quiz_task_timeout_seconds: float = Field(default=180.0, gt=0)
+
     # JWT 签发/解析密钥（与源项目同算法 HS256；生产环境必须替换为强随机值）
     jwt_secret: str = Field(default="change-me-in-production")
     # JWT 有效期（分钟）

@@ -60,3 +60,25 @@ class QuizGenerateResponse(BaseModel):
         default=None,
         description="配图相关的提示信息（如未登录/额度已用完/部分题目未配图等），无异常时为 None",
     )
+
+
+class QuizTaskCreateResponse(BaseModel):
+    """异步出题任务创建响应（对齐原项目契约）。"""
+
+    task_id: str
+
+
+class QuizTaskStatusResponse(BaseModel):
+    """异步出题任务轮询响应（在原项目契约上追加 progress_message 可选阶段提示）。"""
+
+    task_id: str
+    status: Literal["pending", "running", "completed", "failed"]
+    result: QuizGenerateResponse | None = None
+    error_message: str | None = None
+    progress_message: str | None = Field(
+        default=None,
+        description=(
+            "任务进行中的阶段提示（如联网搜索降级、模型出题重试），"
+            "仅 pending/running 且存在阶段事件时有值，供前端按钮展示"
+        ),
+    )
