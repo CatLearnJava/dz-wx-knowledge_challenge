@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { waitForLogin } from '../../services/modules/auth'
 import { isLoggedIn } from '../../services/api'
@@ -11,9 +12,9 @@ import {
   type QuizTaskStatusResponse,
 } from '../../services/modules/quiz'
 import { getHistoryList } from '../../utils/quiz-history'
-import { getQuizHistory } from '../../services/modules/history'
 import { useTheme } from '../../composables/useTheme'
-import { useUserInfo } from '../../composables/useUserInfo'
+import { useUserStore } from '../../stores/user'
+import { useHistoryStore } from '../../stores/history'
 import {
   debounce as vDebounce,
   createDebouncedHandler,
@@ -28,8 +29,8 @@ const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
 const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
 const CURRENT_QUIZ_TASK_KEY = 'currentQuizTask'
 
-// 异步出题轮询参数：轮询间隔、前端总等待上限（后端任务超时 180s + 缓冲）、连续失败上限
-const POLL_INTERVAL_MS = 1500
+// 异步出题轮询参数：渐进退避间隔（1s → 2s → 3s 封顶）、前端总等待上限（后端任务超时 180s + 缓冲）、连续失败上限
+const POLL_INTERVALS_MS = [1000, 2000, 3000]
 const POLL_TIMEOUT_MS = 200000
 const MAX_POLL_FAILURES = 3
 
@@ -47,7 +48,9 @@ const TIPS = [
 ]
 
 const { themeClass, applyNativeTheme } = useTheme()
-const { userInfo, refreshUserInfo } = useUserInfo()
+const userStore = useUserStore()
+const { userInfo } = storeToRefs(userStore)
+const historyStore = useHistoryStore()
 
 interface HistoryCardItem {
   quizId: string
@@ -234,6 +237,8 @@ function showGenerateError(err: unknown) {
 
 function enterQuizPage(quizData: QuizGenerateResponse, task: ActiveQuizTask) {
   clearActiveTask()
+  // 新闯关已生成，服务端历史发生变化；下次页面展示时再刷新历史列表
+  historyStore.invalidate()
   // 题目数据较大，放本地存储传递，避免路由参数长度限制；同时清空上一轮答题记录
   uni.setStorageSync(CURRENT_QUIZ_KEY, JSON.stringify(quizData))
   uni.setStorageSync(
@@ -253,6 +258,14 @@ async function pollQuizTask(
   currentRunId: number,
 ): Promise<QuizGenerateResponse | null> {
   let failures = 0
+  let pollAttempt = 0
+  const nextPollDelay = () => {
+    const delay =
+      POLL_INTERVALS_MS[Math.min(pollAttempt, POLL_INTERVALS_MS.length - 1)]
+    pollAttempt += 1
+    return delay
+  }
+
   while (true) {
     if (currentRunId !== runId) return null
     // 页面不可见时挂起轮询；回到首页后从同一任务继续，不新建任务
@@ -270,7 +283,7 @@ async function pollQuizTask(
       if (currentRunId !== runId) return null
       failures += 1
       if (failures >= MAX_POLL_FAILURES) throw err
-      await sleepForPoll(POLL_INTERVAL_MS)
+      await sleepForPoll(nextPollDelay())
       continue
     }
     if (currentRunId !== runId) return null
@@ -292,7 +305,7 @@ async function pollQuizTask(
       throw new Error(statusRes.error_message || '生成失败，请稍后重试')
     }
 
-    await sleepForPoll(POLL_INTERVAL_MS)
+    await sleepForPoll(nextPollDelay())
   }
 }
 
@@ -360,8 +373,9 @@ async function loadRecentHistory() {
     return
   }
   try {
-    const data = await getQuizHistory(1, 4)
-    historyList.value = data.items.map((item) => ({
+    // Store 命中缓存时不会重复请求 /users/quizzes；仅在首次/失效后重新拉取
+    const items = await historyStore.loadRecent()
+    historyList.value = items.map((item) => ({
       quizId: item.quiz_id,
       title: item.title,
       accuracy: Math.round(item.accuracy),
@@ -380,7 +394,6 @@ onShow(() => {
   uni.removeStorageSync(CURRENT_QUIZ_KEY)
   uni.removeStorageSync(ANSWER_RECORDS_KEY)
   uni.removeStorageSync(CURRENT_QUIZ_SETTINGS_KEY)
-  void refreshUserInfo()
   void loadRecentHistory()
   if (loading.value) {
     // 切页前正在出题：恢复 loading 提示，轮询会从挂起处继续

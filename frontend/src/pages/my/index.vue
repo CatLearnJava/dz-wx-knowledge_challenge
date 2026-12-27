@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { onReachBottom, onShow } from '@dcloudio/uni-app'
 import { isLoggedIn } from '../../services/api'
-import { setCachedUser, waitForLogin } from '../../services/modules/auth'
-import { updateMe, type UserInfo } from '../../services/modules/user'
-import {
-  getQuizHistory,
-  type ServerHistoryItem,
-} from '../../services/modules/history'
+import { waitForLogin } from '../../services/modules/auth'
+import type { ServerHistoryItem } from '../../services/modules/history'
 import { useTheme } from '../../composables/useTheme'
-import { useUserInfo } from '../../composables/useUserInfo'
+import { useUserStore } from '../../stores/user'
+import { useHistoryStore } from '../../stores/history'
 import { getHistoryList, type LocalHistoryItem } from '../../utils/quiz-history'
 import type { ThemeId } from '../../theme/themes'
 import AppTabbar from '../../components/app-tabbar/app-tabbar.vue'
@@ -23,16 +21,13 @@ interface HistoryCardItem {
   questionCount: number
 }
 
-const PAGE_SIZE = 10
-
 const { themeId, themeClass, themeOptions, setTheme, applyNativeTheme } = useTheme()
-const { userInfo, refreshUserInfo } = useUserInfo()
+const userStore = useUserStore()
+const { userInfo } = storeToRefs(userStore)
+const historyStore = useHistoryStore()
+const { myItems, myLoading, hasMore: storeHasMore } = storeToRefs(historyStore)
 
 const localHistoryList = ref<LocalHistoryItem[]>([])
-const serverHistoryList = ref<HistoryCardItem[]>([])
-const serverPage = ref(1)
-const serverTotal = ref(0)
-const loadingHistory = ref(false)
 
 const editingNickname = ref(false)
 const nicknameDraft = ref('')
@@ -43,7 +38,7 @@ const nickname = computed(() => userInfo.value.nickname || '学习者')
 const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
 
 const historyList = computed<HistoryCardItem[]>(() => {
-  if (isLoggedIn.value) return serverHistoryList.value
+  if (isLoggedIn.value) return myItems.value.map(mapServerItem)
   return localHistoryList.value.map((item) => ({
     quizId: item.quizId,
     title: item.title,
@@ -52,9 +47,8 @@ const historyList = computed<HistoryCardItem[]>(() => {
   }))
 })
 
-const hasMore = computed(
-  () => isLoggedIn.value && serverHistoryList.value.length < serverTotal.value,
-)
+const hasMore = computed(() => isLoggedIn.value && storeHasMore.value)
+const loadingHistory = computed(() => myLoading.value)
 
 const stats = computed(() => {
   if (isLoggedIn.value) {
@@ -83,25 +77,6 @@ function mapServerItem(item: ServerHistoryItem): HistoryCardItem {
   }
 }
 
-async function loadServerPage(targetPage: number, reset: boolean) {
-  if (loadingHistory.value) return
-  loadingHistory.value = true
-  try {
-    const data = await getQuizHistory(targetPage, PAGE_SIZE)
-    const items = data.items.map(mapServerItem)
-    serverHistoryList.value = reset ? items : [...serverHistoryList.value, ...items]
-    serverPage.value = data.page
-    serverTotal.value = data.total
-  } catch {
-    if (reset) {
-      serverHistoryList.value = []
-      serverTotal.value = 0
-    }
-  } finally {
-    loadingHistory.value = false
-  }
-}
-
 async function refreshHistory() {
   if (!isLoggedIn.value) localHistoryList.value = getHistoryList()
   await waitForLogin()
@@ -109,17 +84,21 @@ async function refreshHistory() {
     localHistoryList.value = getHistoryList()
     return
   }
-  await loadServerPage(1, true)
+  try {
+    // Store 命中缓存时不重复请求；仅首次进入或历史失效后重新拉取
+    await historyStore.loadMyFirstPage()
+  } catch {
+    // 登录态服务端请求失败：保留当前已有列表
+  }
 }
 
 async function handleLoadMore() {
   if (!isLoggedIn.value || !hasMore.value || loadingHistory.value) return
-  await loadServerPage(serverPage.value + 1, false)
+  await historyStore.loadMyNextPage()
 }
 
 onShow(() => {
   applyNativeTheme()
-  void refreshUserInfo()
   void refreshHistory()
 })
 
@@ -139,11 +118,6 @@ function handleRecordClick(item: HistoryCardItem) {
   uni.navigateTo({
     url: `/pages/report/index?quiz_id=${encodeURIComponent(item.quizId)}`,
   })
-}
-
-function applyUpdatedUser(updated: UserInfo) {
-  userInfo.value = updated
-  setCachedUser(updated)
 }
 
 function startEditNickname() {
@@ -182,8 +156,7 @@ async function handleSaveNickname() {
 
   savingNickname.value = true
   try {
-    const updated = await updateMe({ nickname: trimmed })
-    applyUpdatedUser(updated)
+    await userStore.updateProfile({ nickname: trimmed })
     editingNickname.value = false
     nicknameDraft.value = ''
     uni.showToast({ title: '昵称已更新', icon: 'none' })
@@ -201,8 +174,7 @@ async function saveAvatar(avatarUrl: string) {
   if (savingAvatar.value) return
   savingAvatar.value = true
   try {
-    const updated = await updateMe({ avatar_url: avatarUrl })
-    applyUpdatedUser(updated)
+    await userStore.updateProfile({ avatar_url: avatarUrl })
     uni.showToast({ title: '头像已更新', icon: 'none' })
   } catch (err) {
     uni.showToast({

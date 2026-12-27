@@ -20,7 +20,8 @@ import {
   type QuizGenerationSettings,
 } from '../../utils/quiz-history'
 import { useTheme } from '../../composables/useTheme'
-import { useUserInfo } from '../../composables/useUserInfo'
+import { useUserStore } from '../../stores/user'
+import { useHistoryStore } from '../../stores/history'
 import AccuracyRing from '../../components/accuracy-ring/accuracy-ring.vue'
 import ReportSectionCard from '../../components/report-section-card/report-section-card.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
@@ -32,7 +33,8 @@ const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
 const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
 
 const { themeClass, applyNativeTheme } = useTheme()
-const { refreshUserInfo } = useUserInfo()
+const userStore = useUserStore()
+const historyStore = useHistoryStore()
 
 const loading = ref(false)
 const detailLoading = ref(false)
@@ -113,7 +115,6 @@ function readStorage<T>(key: string): T | null {
 
 onShow(() => {
   applyNativeTheme()
-  void refreshUserInfo()
 })
 
 onLoad((options) => {
@@ -219,7 +220,9 @@ async function fetchReport() {
       report: data,
       xpRewarded: loggedIn,
     })
-    void refreshUserInfo()
+    // 报告生成后服务端历史（准确率）与用户 XP/统计已更新：失效历史缓存并刷新用户资料
+    historyStore.invalidate()
+    if (loggedIn) void userStore.refreshUserInfo()
   } catch (err) {
     errorMessage.value =
       err instanceof Error ? err.message : '报告生成失败，请稍后重试'
@@ -277,6 +280,8 @@ async function handleAgain() {
     uni.setStorageSync(CURRENT_QUIZ_KEY, JSON.stringify(nextQuiz))
     uni.setStorageSync(CURRENT_QUIZ_SETTINGS_KEY, JSON.stringify(settings))
     uni.removeStorageSync(ANSWER_RECORDS_KEY)
+    // 重新生成了一组闯关：服务端历史列表已变化
+    historyStore.invalidate()
     uni.reLaunch({ url: '/pages/quiz/index' })
   } catch (err) {
     const message = err instanceof Error ? err.message : '生成失败，请稍后重试'
