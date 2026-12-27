@@ -26,6 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.common.rate_limit import reset_quiz_generate_rate_limiter
 from app.core.config import settings
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -77,6 +78,14 @@ async def _ensure_test_database() -> None:
         await ddl_conn.execute(ddl_script)
     finally:
         await ddl_conn.close()
+
+
+@pytest.fixture(autouse=True)
+def _reset_quiz_rate_limiter():
+    """每个用例前后清空出题接口内存限流计数，避免用例之间互相影响。"""
+    reset_quiz_generate_rate_limiter()
+    yield
+    reset_quiz_generate_rate_limiter()
 
 
 @pytest.fixture(scope="session")

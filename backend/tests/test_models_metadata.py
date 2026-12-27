@@ -83,6 +83,15 @@ def test_quiz_session_indexes() -> None:
     }.issubset(index_names)
 
 
+def test_quiz_tasks_idempotency_key_mapping() -> None:
+    quiz_tasks = Base.metadata.tables["quiz_tasks"]
+    assert isinstance(quiz_tasks.c.idempotency_key.type, String)
+    assert quiz_tasks.c.idempotency_key.type.length == 64
+    assert quiz_tasks.c.idempotency_key.nullable is True
+    constraint_names = {c.name for c in quiz_tasks.constraints}
+    assert "uk_quiz_tasks_user_idempotency_key" in constraint_names
+
+
 def test_status_check_constraints_present() -> None:
     task_checks = {
         c.name

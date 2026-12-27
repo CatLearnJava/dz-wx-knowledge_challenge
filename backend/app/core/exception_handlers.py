@@ -30,8 +30,12 @@ def map_http_status_to_error_code(status_code: int) -> int:
         return int(ErrorCode.NOT_FOUND)
     if status_code == 405:
         return int(ErrorCode.METHOD_NOT_ALLOWED)
+    if status_code == 409:
+        return int(ErrorCode.CONFLICT)
     if status_code == 422:
         return int(ErrorCode.VALIDATION_ERROR)
+    if status_code == 429:
+        return int(ErrorCode.RATE_LIMITED)
     if 400 <= status_code < 500:
         return int(ErrorCode.BAD_REQUEST)
     return int(ErrorCode.INTERNAL_ERROR)
