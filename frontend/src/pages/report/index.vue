@@ -14,14 +14,12 @@ import {
   type Question,
   type QuizGenerateResponse,
 } from '../../services/modules/quiz'
-import {
-  getHistoryByQuizId,
-  saveHistoryEntry,
-  type QuizGenerationSettings,
-} from '../../utils/quiz-history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserStore } from '../../stores/user'
-import { useHistoryStore } from '../../stores/history'
+import {
+  useHistoryStore,
+  type QuizGenerationSettings,
+} from '../../stores/history'
 import AccuracyRing from '../../components/accuracy-ring/accuracy-ring.vue'
 import ReportSectionCard from '../../components/report-section-card/report-section-card.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
@@ -125,7 +123,7 @@ onLoad((options) => {
 
   if (routeQuizId) {
     currentRouteQuizId.value = routeQuizId
-    const item = getHistoryByQuizId(routeQuizId)
+    const item = historyStore.getLocalByQuizId(routeQuizId)
     if (item) {
       quizData.value = item.quizData
       answerRecords.value = item.answerRecords
@@ -214,7 +212,7 @@ async function fetchReport() {
     report.value = data
     xpRewarded.value = loggedIn
     // 回填本地历史并刷新用户 XP 缓存（游客态不结算，也不展示加经验）
-    saveHistoryEntry({
+    historyStore.saveLocalEntry({
       quizData: quizData.value,
       answerRecords: answerRecords.value,
       report: data,
@@ -242,7 +240,7 @@ function handleRetry() {
 
 function buildRegenerateSettings(): QuizGenerationSettings {
   const saved = quizData.value
-    ? getHistoryByQuizId(quizData.value.quiz_id)?.settings
+    ? historyStore.getLocalByQuizId(quizData.value.quiz_id)?.settings
     : undefined
   const userInput =
     saved?.userInput?.trim() ||

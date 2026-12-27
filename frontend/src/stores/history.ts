@@ -1,10 +1,13 @@
 /**
- * 历史记录 Store：首页最近闯关与「我的」页分页列表共享缓存。
+ * 历史记录 Store：
+ * 1. 登录态服务端历史列表缓存（首页最近 4 条 + 「我的」页分页 10 条）；
+ * 2. 本地完整闯关历史（游客展示、报告缓存、历史回看），统一由 Pinia 管理并持久化到本地存储。
  *
  * 何时调用：
  * - 页面 onShow 调用 loadRecent() / loadMyFirstPage()：已加载则直接复用，不重复请求；
  * - 我的页触底加载调用 loadMyNextPage()；
- * - 新闯关完成、报告生成后调用 invalidate()，下次进入页面再重新拉取。
+ * - 新闯关完成、报告生成后调用 invalidate()，下次进入页面再重新拉取服务端列表；
+ * - 闯关提交/报告生成后调用 saveLocalEntry()，本地历史直接更新。
  */
 
 import { computed, ref } from 'vue'
@@ -13,11 +16,143 @@ import {
   getQuizHistory,
   type ServerHistoryItem,
 } from '../services/modules/history'
+import type {
+  AnswerRecord,
+  Difficulty,
+  QuizGenerateResponse,
+} from '../services/modules/quiz'
+import type { ReportGenerateResponse } from '../services/modules/report'
 
 const RECENT_PAGE_SIZE = 4
 const MY_PAGE_SIZE = 10
+const HISTORY_STORAGE_KEY = 'localQuizHistory'
+const MAX_HISTORY_LENGTH = 20
+
+export interface QuizGenerationSettings {
+  userInput: string
+  questionCount: number
+  difficulty: Difficulty
+}
+
+export interface LocalHistoryItem {
+  quizId: string
+  title: string
+  /** 报告接口的 topic 字段（沿用现有行为取闯关标题） */
+  topic: string
+  questionCount: number
+  correctCount: number
+  /** 0-100 整数 */
+  accuracy: number
+  completedAt: number
+  quizData: QuizGenerateResponse
+  answerRecords: AnswerRecord[]
+  report?: ReportGenerateResponse
+  /** 本次报告是否在登录态生成并结算了 XP（游客态为 false，不展示加经验） */
+  xpRewarded?: boolean
+  /** 本次出题参数，供报告页“再来一组”同主题重新生成使用 */
+  settings?: QuizGenerationSettings
+}
+
+export interface SaveLocalHistoryInput {
+  quizData: QuizGenerateResponse
+  answerRecords: AnswerRecord[]
+  report?: ReportGenerateResponse
+  xpRewarded?: boolean
+  settings?: QuizGenerationSettings
+}
+
+function isLocalHistoryItem(value: unknown): value is LocalHistoryItem {
+  if (!value || typeof value !== 'object') return false
+  const item = value as Partial<LocalHistoryItem>
+  return (
+    typeof item.quizId === 'string' &&
+    !!item.quizData &&
+    Array.isArray(item.quizData.questions) &&
+    Array.isArray(item.answerRecords)
+  )
+}
+
+function readLocalHistory(): LocalHistoryItem[] {
+  try {
+    const raw = uni.getStorageSync(HISTORY_STORAGE_KEY)
+    let parsed: unknown = raw
+    if (typeof raw === 'string' && raw) {
+      parsed = JSON.parse(raw)
+    }
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter(isLocalHistoryItem)
+      .slice(0, MAX_HISTORY_LENGTH)
+  } catch {
+    return []
+  }
+}
+
+function persistLocalHistory(list: LocalHistoryItem[]): void {
+  try {
+    uni.setStorageSync(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify(list.slice(0, MAX_HISTORY_LENGTH)),
+    )
+  } catch {
+    // 本地存储写满等异常不阻断主流程
+  }
+}
 
 export const useHistoryStore = defineStore('history', () => {
+  // ---- 本地完整闯关历史（游客态展示、报告/历史回看缓存） ----
+  const localItems = ref<LocalHistoryItem[]>(readLocalHistory())
+
+  function getLocalByQuizId(quizId: string): LocalHistoryItem | null {
+    if (!quizId) return null
+    return localItems.value.find((item) => item.quizId === quizId) ?? null
+  }
+
+  /**
+   * 新增或更新一条本地闯关历史（按 quizId 去重，最新在前，最多保留 20 条）。
+   * 未传 report 时保留已有缓存中的 report。
+   */
+  function saveLocalEntry(input: SaveLocalHistoryInput): LocalHistoryItem {
+    const existing = localItems.value.find(
+      (item) => item.quizId === input.quizData.quiz_id,
+    )
+    const questionCount =
+      input.quizData.questions.length > 0
+        ? input.quizData.questions.length
+        : input.answerRecords.length
+    const correctCount = input.answerRecords.filter(
+      (record) => record.is_correct,
+    ).length
+    const accuracy =
+      questionCount > 0
+        ? Math.round((correctCount / questionCount) * 100)
+        : 0
+
+    const item: LocalHistoryItem = {
+      quizId: input.quizData.quiz_id,
+      title: input.quizData.title || '未命名闯关',
+      topic: input.quizData.title || '未命名闯关',
+      questionCount,
+      correctCount,
+      accuracy,
+      completedAt: existing?.completedAt ?? Date.now(),
+      quizData: input.quizData,
+      answerRecords: input.answerRecords,
+      report: input.report ?? existing?.report,
+      xpRewarded: input.xpRewarded ?? existing?.xpRewarded ?? false,
+      settings: input.settings ?? existing?.settings,
+    }
+
+    const nextList = [
+      item,
+      ...localItems.value.filter((entry) => entry.quizId !== item.quizId),
+    ].slice(0, MAX_HISTORY_LENGTH)
+    localItems.value = nextList
+    persistLocalHistory(nextList)
+    return item
+  }
+
+  // ---- 服务端历史列表缓存（登录态） ----
   const recentItems = ref<ServerHistoryItem[]>([])
   const recentLoaded = ref(false)
   let recentTask: Promise<ServerHistoryItem[]> | null = null
@@ -93,6 +228,9 @@ export const useHistoryStore = defineStore('history', () => {
   }
 
   return {
+    localItems,
+    getLocalByQuizId,
+    saveLocalEntry,
     recentItems,
     recentLoaded,
     myItems,

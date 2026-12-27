@@ -11,7 +11,6 @@ import {
   type QuizGenerateResponse,
   type QuizTaskStatusResponse,
 } from '../../services/modules/quiz'
-import { getHistoryList } from '../../utils/quiz-history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserStore } from '../../stores/user'
 import { useHistoryStore } from '../../stores/history'
@@ -354,7 +353,7 @@ function cancelActiveFlowForUnload() {
 }
 
 function loadLocalRecentHistory() {
-  historyList.value = getHistoryList()
+  historyList.value = historyStore.localItems
     .slice(0, 4)
     .map((item) => ({
       quizId: item.quizId,

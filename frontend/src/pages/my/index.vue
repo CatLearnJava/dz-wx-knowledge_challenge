@@ -8,7 +8,6 @@ import type { ServerHistoryItem } from '../../services/modules/history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserStore } from '../../stores/user'
 import { useHistoryStore } from '../../stores/history'
-import { getHistoryList, type LocalHistoryItem } from '../../utils/quiz-history'
 import type { ThemeId } from '../../theme/themes'
 import AppTabbar from '../../components/app-tabbar/app-tabbar.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
@@ -25,9 +24,12 @@ const { themeId, themeClass, themeOptions, setTheme, applyNativeTheme } = useThe
 const userStore = useUserStore()
 const { userInfo } = storeToRefs(userStore)
 const historyStore = useHistoryStore()
-const { myItems, myLoading, hasMore: storeHasMore } = storeToRefs(historyStore)
-
-const localHistoryList = ref<LocalHistoryItem[]>([])
+const {
+  localItems,
+  myItems,
+  myLoading,
+  hasMore: storeHasMore,
+} = storeToRefs(historyStore)
 
 const editingNickname = ref(false)
 const nicknameDraft = ref('')
@@ -39,7 +41,7 @@ const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
 
 const historyList = computed<HistoryCardItem[]>(() => {
   if (isLoggedIn.value) return myItems.value.map(mapServerItem)
-  return localHistoryList.value.map((item) => ({
+  return localItems.value.map((item) => ({
     quizId: item.quizId,
     title: item.title,
     accuracy: item.accuracy,
@@ -58,7 +60,7 @@ const stats = computed(() => {
       avgAccuracy: userInfo.value.average_accuracy ?? 0,
     }
   }
-  const list = localHistoryList.value
+  const list = localItems.value
   const quizCount = list.length
   const correctTotal = list.reduce((sum, item) => sum + item.correctCount, 0)
   const avgAccuracy =
@@ -78,12 +80,9 @@ function mapServerItem(item: ServerHistoryItem): HistoryCardItem {
 }
 
 async function refreshHistory() {
-  if (!isLoggedIn.value) localHistoryList.value = getHistoryList()
+  if (!isLoggedIn.value) return
   await waitForLogin()
-  if (!isLoggedIn.value) {
-    localHistoryList.value = getHistoryList()
-    return
-  }
+  if (!isLoggedIn.value) return
   try {
     // Store 命中缓存时不重复请求；仅首次进入或历史失效后重新拉取
     await historyStore.loadMyFirstPage()

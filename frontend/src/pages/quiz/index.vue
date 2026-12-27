@@ -7,10 +7,7 @@ import type {
   QuizGenerateResponse,
 } from '../../services/modules/quiz'
 import { isLoggedIn } from '../../services/api'
-import {
-  saveHistoryEntry,
-  type QuizGenerationSettings,
-} from '../../utils/quiz-history'
+import { useHistoryStore, type QuizGenerationSettings } from '../../stores/history'
 import { useTheme } from '../../composables/useTheme'
 import { storeToRefs } from 'pinia'
 import { useUserStore } from '../../stores/user'
@@ -29,6 +26,7 @@ const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
 const { themeClass, applyNativeTheme } = useTheme()
 const userStore = useUserStore()
 const { userInfo } = storeToRefs(userStore)
+const historyStore = useHistoryStore()
 
 const quizData = ref<QuizGenerateResponse | null>(null)
 let quizSettings: QuizGenerationSettings | undefined
@@ -156,7 +154,7 @@ function handleSubmit() {
 
   // 全部题目答完时先写入本地闯关历史（报告生成后回填 report，首页/我的页即可统计与回看）
   if (quizData.value && orderedRecords.length === questions.value.length) {
-    saveHistoryEntry({
+    historyStore.saveLocalEntry({
       quizData: quizData.value,
       answerRecords: orderedRecords,
       settings: quizSettings,
