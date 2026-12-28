@@ -56,27 +56,40 @@ export interface QuizTaskStatusResponse {
   status: QuizTaskStatus
   result: QuizGenerateResponse | null
   error_message: string | null
-  /** 任务进行中的阶段提示（搜索降级/模型重试），仅 pending/running 可能有值 */
+  /** 任务进行中的阶段提示（检索/搜索/降级/重试），仅 pending/running 可能有值 */
   progress_message?: string | null
 }
 
+export interface CreateQuizTaskOptions {
+  /** 指定基于某篇知识库文档出题（需登录且文档 ready） */
+  docId?: string
+  /** 仅在 docId 非空时生效：知识库为主，是否额外联网搜索补充 */
+  useWebSearch?: boolean
+}
+
 /**
- * 何时调用：首页点击“开始生成题目”后，先创建异步出题任务拿到 task_id。
+ * 何时调用：首页/知识库页点击“开始生成题目”后，先创建异步出题任务拿到 task_id。
  * 对齐后端 POST /api/v1/quiz/generate/async；该接口只建任务并立即返回。
  */
 export function createQuizTask(
   userInput: string,
   questionCount = 5,
   difficulty: Difficulty = 'mixed',
+  options: CreateQuizTaskOptions = {},
 ): Promise<QuizTaskCreateResponse> {
+  const data: Record<string, unknown> = {
+    user_input: userInput,
+    question_count: questionCount,
+    difficulty,
+    generate_images: false,
+  }
+  if (options.docId) {
+    data.doc_id = options.docId
+    data.use_web_search = Boolean(options.useWebSearch)
+  }
   return request<QuizTaskCreateResponse>('/quiz/generate/async', {
     method: 'POST',
-    data: {
-      user_input: userInput,
-      question_count: questionCount,
-      difficulty,
-      generate_images: false,
-    },
+    data,
     timeout: 30000,
   })
 }

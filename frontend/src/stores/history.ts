@@ -32,6 +32,12 @@ export interface QuizGenerationSettings {
   userInput: string
   questionCount: number
   difficulty: Difficulty
+  /** 知识库出题参数：docId 非空表示基于文档出题 */
+  docId?: string
+  docFileName?: string
+  useWebSearch?: boolean
+  /** 出题来源：web / knowledge / knowledge_web */
+  sourceType?: string
 }
 
 export interface LocalHistoryItem {

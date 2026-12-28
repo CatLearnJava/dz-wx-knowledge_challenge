@@ -41,6 +41,10 @@ class KbDocument(Base):
         Integer, nullable=False, server_default="0"
     )
     error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    file_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -55,4 +59,5 @@ class KbDocument(Base):
             name="ck_kb_documents_status",
         ),
         Index("idx_kb_documents_user_id", "user_id"),
+        Index("idx_kb_documents_expires_at", "expires_at"),
     )

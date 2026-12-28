@@ -4,7 +4,11 @@ import { storeToRefs } from 'pinia'
 import { onReachBottom, onShow } from '@dcloudio/uni-app'
 import { isLoggedIn } from '../../services/api'
 import { waitForLogin } from '../../services/modules/auth'
-import type { ServerHistoryItem } from '../../services/modules/history'
+import {
+  getQuizSourceLabel,
+  type ServerHistoryItem,
+} from '../../services/modules/history'
+import type { QuizGenerationSettings } from '../../stores/history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserStore } from '../../stores/user'
 import { useHistoryStore } from '../../stores/history'
@@ -12,12 +16,15 @@ import type { ThemeId } from '../../theme/themes'
 import AppTabbar from '../../components/app-tabbar/app-tabbar.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
 
-// “我的”页：用户资料 + 闯关统计/记录（登录态服务端、游客态本地）+ 主题色切换 + 知识库入口占位
+// “我的”页：用户资料 + 闯关统计/记录（登录态服务端、游客态本地）+ 主题色切换
 interface HistoryCardItem {
   quizId: string
   title: string
   accuracy: number
   questionCount: number
+  sourceType: string
+  sourceLabel: string
+  dateLabel: string
 }
 
 const { themeId, themeClass, themeOptions, setTheme, applyNativeTheme } = useTheme()
@@ -41,12 +48,18 @@ const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
 
 const historyList = computed<HistoryCardItem[]>(() => {
   if (isLoggedIn.value) return myItems.value.map(mapServerItem)
-  return localItems.value.map((item) => ({
-    quizId: item.quizId,
-    title: item.title,
-    accuracy: item.accuracy,
-    questionCount: item.questionCount,
-  }))
+  return localItems.value.map((item) => {
+    const sourceType = resolveLocalSourceType(item.settings)
+    return {
+      quizId: item.quizId,
+      title: item.title,
+      accuracy: item.accuracy,
+      questionCount: item.questionCount,
+      sourceType,
+      sourceLabel: getQuizSourceLabel(sourceType),
+      dateLabel: formatHistoryDate(item.completedAt),
+    }
+  })
 })
 
 const hasMore = computed(() => isLoggedIn.value && storeHasMore.value)
@@ -70,12 +83,42 @@ const stats = computed(() => {
   return { quizCount, correctTotal, avgAccuracy }
 })
 
+function resolveLocalSourceType(settings?: QuizGenerationSettings): string {
+  if (settings?.sourceType) return settings.sourceType
+  if (settings?.docId) return settings.useWebSearch ? 'knowledge_web' : 'knowledge'
+  if (settings?.userInput?.startsWith('请基于我上传的知识库文档《')) {
+    return 'knowledge'
+  }
+  return 'web'
+}
+
+function formatHistoryDate(value: string | number): string {
+  if (typeof value === 'number') {
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return ''
+    const pad = (num: number) => String(num).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  }
+  const text = (value || '').trim()
+  if (!text) return ''
+  const matched = text.match(/^(\d{4}-\d{2}-\d{2})/)
+  if (matched) return matched[1]
+  const date = new Date(text)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (num: number) => String(num).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
 function mapServerItem(item: ServerHistoryItem): HistoryCardItem {
+  const sourceType = item.source_type || 'web'
   return {
     quizId: item.quiz_id,
     title: item.title,
     accuracy: Math.round(item.accuracy),
     questionCount: item.question_count,
+    sourceType,
+    sourceLabel: getQuizSourceLabel(sourceType),
+    dateLabel: formatHistoryDate(item.created_at),
   }
 }
 
@@ -107,10 +150,6 @@ onReachBottom(() => {
 
 function handleThemeSelect(id: ThemeId) {
   setTheme(id)
-}
-
-function handleKnowledgeClick() {
-  uni.showToast({ title: '知识库功能即将上线', icon: 'none' })
 }
 
 function handleRecordClick(item: HistoryCardItem) {
@@ -294,12 +333,6 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
         </view>
       </view>
 
-      <!-- 我的知识库入口占位 -->
-      <view class="menu-card" @click="handleKnowledgeClick">
-        <text class="menu-card__left">📚 我的知识库</text>
-        <text class="menu-card__arrow">›</text>
-      </view>
-
       <!-- 主题色切换 -->
       <view class="theme-card">
         <text class="theme-card__title">主题色</text>
@@ -337,10 +370,18 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
             <view class="record-card__main">
               <text class="record-card__title">{{ item.title }}</text>
               <text class="record-card__meta">
-                {{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
+                <text v-if="item.dateLabel">{{ item.dateLabel }} · </text>{{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
               </text>
             </view>
-            <text class="record-card__arrow">›</text>
+            <view class="record-card__side">
+              <text class="record-card__arrow">›</text>
+              <text
+                class="record-card__source"
+                :class="`record-card__source--${item.sourceType}`"
+              >
+                {{ item.sourceLabel }}
+              </text>
+            </view>
           </view>
           <view
             v-if="hasMore"
@@ -538,30 +579,6 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   color: var(--color-text);
 }
 
-.menu-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 26rpx 24rpx;
-  margin-bottom: 20rpx;
-  border-radius: var(--radius-card);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.menu-card__left {
-  font-size: 28rpx;
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.menu-card__arrow {
-  font-size: 34rpx;
-  line-height: 1;
-  color: var(--color-text-tertiary);
-}
-
 .theme-card {
   padding: 24rpx;
   margin-bottom: 28rpx;
@@ -649,7 +666,7 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
 
 .record-card {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   padding: 24rpx;
   border-radius: var(--radius-card);
@@ -660,6 +677,7 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
 
 .record-card__main {
   flex: 1;
+  min-width: 0;
   margin-right: 16rpx;
 }
 
@@ -681,10 +699,39 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   color: var(--color-text-tertiary);
 }
 
+.record-card__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 12rpx;
+}
+
 .record-card__arrow {
   font-size: 32rpx;
   line-height: 1;
   color: var(--color-text-tertiary);
+}
+
+.record-card__source {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  line-height: 1.6;
+  color: var(--color-text-secondary, #666);
+  background-color: var(--color-surface-soft, rgba(127, 127, 127, 0.12));
+  white-space: nowrap;
+}
+
+.record-card__source--knowledge {
+  color: #1677ff;
+  background-color: rgba(22, 119, 255, 0.12);
+}
+
+.record-card__source--knowledge_web {
+  color: #7a3ff2;
+  background-color: rgba(122, 63, 242, 0.12);
 }
 
 .load-more {

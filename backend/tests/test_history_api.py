@@ -84,13 +84,22 @@ async def make_completed_quiz(
     total_questions: int = 5,
     correct_count: int = 4,
     created_at: datetime | None = None,
+    source_type: str = "web",
+    doc_id: str | None = None,
+    doc_file_name: str | None = None,
+    use_web_search: bool = False,
+    user_input: str = "Python 函数基础",
 ) -> None:
     quiz_session = QuizSession(
         quiz_id=quiz_id,
         user_id=user_id,
         title=title,
         summary="考察函数定义与调用",
-        user_input="Python 函数基础",
+        user_input=user_input,
+        source_type=source_type,
+        doc_id=doc_id,
+        doc_file_name=doc_file_name,
+        use_web_search=use_web_search,
         questions_json=[make_question()],
         created_at=created_at or datetime.now(timezone.utc),
     )
@@ -224,6 +233,7 @@ async def test_history_list_filters_completed_and_paginates(client, db_session):
             "title": "列表进阶",
             "accuracy": 80.0,
             "question_count": 5,
+            "source_type": "web",
             "created_at": "2026-01-02 09:30:00",
         }
     ]
@@ -278,6 +288,10 @@ async def test_history_detail_success_and_ownership(client, db_session):
     assert data["title"] == "Python 函数基础"
     assert data["summary"] == "考察函数定义与调用"
     assert data["user_input"] == "Python 函数基础"
+    assert data["source_type"] == "web"
+    assert data["doc_id"] is None
+    assert data["doc_file_name"] is None
+    assert data["use_web_search"] is False
     assert data["questions"] == [make_question()]
     assert data["answer_records"] == make_answer_records()
     assert data["report"] == make_report_json()
@@ -300,6 +314,39 @@ async def test_history_detail_success_and_ownership(client, db_session):
     assert_error_response(
         response, status_code=404, code=4040, message="闯关记录不存在"
     )
+
+
+async def test_history_returns_knowledge_source_metadata(client, db_session):
+    """历史列表返回来源徽标类型，详情返回 doc_id/use_web_search 供“再来一组”复用文档。"""
+    user = await make_user(db_session, "student-source")
+    token = create_user_token(user.id)
+    headers = {"Authorization": f"Bearer {token}"}
+    await make_completed_quiz(
+        db_session,
+        quiz_id="quiz_kb_web",
+        user_id=user.id,
+        title="Vue3 响应式基础",
+        source_type="knowledge_web",
+        doc_id="doc_vue3",
+        doc_file_name="vue3学习笔记.md",
+        use_web_search=True,
+        user_input="请基于我上传的知识库文档《vue3学习笔记.md》生成一套闯关题",
+        created_at=datetime(2026, 1, 4, 1, 0, 0, tzinfo=timezone.utc),
+    )
+
+    response = await client.get("/api/v1/users/quizzes", headers=headers)
+    assert response.status_code == 200
+    items = response.json()["data"]["items"]
+    assert items[0]["quiz_id"] == "quiz_kb_web"
+    assert items[0]["source_type"] == "knowledge_web"
+
+    detail = await client.get("/api/v1/users/quizzes/quiz_kb_web", headers=headers)
+    assert detail.status_code == 200
+    data = detail.json()["data"]
+    assert data["source_type"] == "knowledge_web"
+    assert data["doc_id"] == "doc_vue3"
+    assert data["doc_file_name"] == "vue3学习笔记.md"
+    assert data["use_web_search"] is True
 
 
 async def test_users_me_includes_quiz_stats(client, db_session):

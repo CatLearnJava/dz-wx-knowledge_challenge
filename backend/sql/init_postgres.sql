@@ -15,6 +15,8 @@
 --    P3 引入 langchain-postgres 后,其向量表(langchain_pg_embedding 等)会自动创建;
 --    此处先保证 vector 扩展在数据库中可用。
 CREATE EXTENSION IF NOT EXISTS vector;
+-- 关键词召回使用 pg_trgm（中文/CJK 与专有名词的模糊匹配）
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- 2. 通用 updated_at 维护函数,对齐 MySQL 的
 --    DATETIME ... ON UPDATE CURRENT_TIMESTAMP 行为。
@@ -67,6 +69,10 @@ CREATE TABLE IF NOT EXISTS quiz_sessions (
     title          VARCHAR(255) NOT NULL,
     summary        TEXT         NULL,
     user_input     TEXT         NULL,
+    source_type    VARCHAR(20)  NOT NULL DEFAULT 'web',
+    doc_id         VARCHAR(64)  NULL,
+    doc_file_name  VARCHAR(255) NULL,
+    use_web_search BOOLEAN      NOT NULL DEFAULT FALSE,
     questions_json JSONB        NOT NULL,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
     CONSTRAINT uk_quiz_sessions_quiz_id UNIQUE (quiz_id),
@@ -77,6 +83,20 @@ CREATE TABLE IF NOT EXISTS quiz_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_quiz_sessions_user_id    ON quiz_sessions (user_id);
 CREATE INDEX IF NOT EXISTS idx_quiz_sessions_created_at ON quiz_sessions (created_at);
+
+-- 已有环境升级(可重复执行): quiz_sessions 补出题来源、知识库文档信息与联网补充标记
+ALTER TABLE quiz_sessions ADD COLUMN IF NOT EXISTS source_type VARCHAR(20);
+ALTER TABLE quiz_sessions ADD COLUMN IF NOT EXISTS doc_id VARCHAR(64);
+ALTER TABLE quiz_sessions ADD COLUMN IF NOT EXISTS doc_file_name VARCHAR(255);
+ALTER TABLE quiz_sessions ADD COLUMN IF NOT EXISTS use_web_search BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE quiz_sessions
+SET source_type = CASE
+    WHEN user_input LIKE '请基于我上传的知识库文档《%' THEN 'knowledge'
+    ELSE 'web'
+END
+WHERE source_type IS NULL;
+ALTER TABLE quiz_sessions ALTER COLUMN source_type SET DEFAULT 'web';
+ALTER TABLE quiz_sessions ALTER COLUMN source_type SET NOT NULL;
 
 -- 3.3 答题记录表
 CREATE TABLE IF NOT EXISTS answer_records (
@@ -131,6 +151,8 @@ CREATE TABLE IF NOT EXISTS quiz_tasks (
     user_input     TEXT         NOT NULL,
     question_count INTEGER      NOT NULL DEFAULT 5,
     difficulty     VARCHAR(10)  NOT NULL DEFAULT 'mixed',
+    doc_id         VARCHAR(64)  NULL,
+    use_web_search BOOLEAN      NOT NULL DEFAULT FALSE,
     result_json    JSONB        NULL,
     error_message  VARCHAR(500) NULL,
     idempotency_key VARCHAR(64) NULL,
@@ -143,8 +165,10 @@ CREATE TABLE IF NOT EXISTS quiz_tasks (
 CREATE INDEX IF NOT EXISTS idx_quiz_tasks_user_id ON quiz_tasks (user_id);
 CREATE INDEX IF NOT EXISTS idx_quiz_tasks_status  ON quiz_tasks (status);
 
--- 已有环境升级(可重复执行): 为旧版 quiz_tasks 表补齐幂等键字段与唯一约束
+-- 已有环境升级(可重复执行): 为旧版 quiz_tasks 表补齐幂等键与知识库出题字段
 ALTER TABLE quiz_tasks ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(64);
+ALTER TABLE quiz_tasks ADD COLUMN IF NOT EXISTS doc_id VARCHAR(64);
+ALTER TABLE quiz_tasks ADD COLUMN IF NOT EXISTS use_web_search BOOLEAN NOT NULL DEFAULT FALSE;
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -169,6 +193,8 @@ CREATE TABLE IF NOT EXISTS kb_documents (
                   CHECK (status IN ('processing', 'ready', 'failed')),
     chunk_count   INTEGER      NOT NULL DEFAULT 0,
     error_message VARCHAR(500) NULL,
+    file_path     VARCHAR(500) NULL,
+    expires_at    TIMESTAMPTZ  NOT NULL DEFAULT (now() + interval '7 days'),
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
     CONSTRAINT uk_kb_documents_doc_id UNIQUE (doc_id),
@@ -178,6 +204,45 @@ CREATE TABLE IF NOT EXISTS kb_documents (
         ON UPDATE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_kb_documents_user_id ON kb_documents (user_id);
+
+-- 已有环境升级(可重复执行): 知识库文档补齐本地路径与过期时间
+ALTER TABLE kb_documents ADD COLUMN IF NOT EXISTS file_path VARCHAR(500);
+ALTER TABLE kb_documents ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+UPDATE kb_documents
+SET expires_at = created_at + interval '7 days'
+WHERE expires_at IS NULL;
+ALTER TABLE kb_documents
+    ALTER COLUMN expires_at SET DEFAULT (now() + interval '7 days');
+ALTER TABLE kb_documents
+    ALTER COLUMN expires_at SET NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_kb_documents_expires_at ON kb_documents (expires_at);
+
+-- 3.6.1 LangChain PGVector 默认表（与 langchain-postgres 模型定义对齐）
+--        单一 collection = 'kb_documents'，全部查询强制按 cmetadata.user_id/doc_id 过滤。
+CREATE TABLE IF NOT EXISTS langchain_pg_collection (
+    uuid      UUID         PRIMARY KEY,
+    name      VARCHAR      NOT NULL UNIQUE,
+    cmetadata JSON         NULL
+);
+
+CREATE TABLE IF NOT EXISTS langchain_pg_embedding (
+    id            VARCHAR      PRIMARY KEY,
+    collection_id UUID         NULL REFERENCES langchain_pg_collection (uuid) ON DELETE CASCADE,
+    embedding     vector(1024) NULL,
+    document      VARCHAR      NULL,
+    cmetadata     JSONB        NULL
+);
+
+CREATE INDEX IF NOT EXISTS ix_cmetadata_gin
+    ON langchain_pg_embedding USING gin (cmetadata jsonb_path_ops);
+CREATE INDEX IF NOT EXISTS idx_langchain_pg_embedding_collection_id
+    ON langchain_pg_embedding (collection_id);
+-- HNSW 余弦距离向量索引（需先在 pgvector 0.8.x 上创建）
+CREATE INDEX IF NOT EXISTS idx_langchain_pg_embedding_hnsw
+    ON langchain_pg_embedding USING hnsw (embedding vector_cosine_ops);
+-- 关键词召回：对文档正文建 trigram GIN 索引
+CREATE INDEX IF NOT EXISTS idx_langchain_pg_embedding_document_trgm
+    ON langchain_pg_embedding USING gin (document gin_trgm_ops);
 
 -- 3.7 AI 配图生成日志表
 --     注:原 MySQL 表此处即未定义外键约束,复现保持一致,仅建复合索引。

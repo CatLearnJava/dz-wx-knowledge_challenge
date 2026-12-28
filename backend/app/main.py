@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 
@@ -8,6 +9,8 @@ from app.core.exception_handlers import register_exception_handlers
 from app.core.logging import get_logger, setup_logging
 from app.core.middleware import register_cors, register_middleware
 from app.db.session import close_db
+from app.modules.knowledge import service as knowledge_service
+from app.modules.knowledge.vector_store import close_vector_store
 from app.modules.quiz.service import recover_stale_quiz_tasks
 
 ## 尽早初始化统一日志（幂等），之后本模块使用 get_logger(__name__) 输出日志
@@ -28,10 +31,26 @@ async def lifespan(app: FastAPI):
     )
     # 进程内异步出题任务无法跨进程存活：启动时把上一个进程遗留的 pending/running 回收为 failed
     await recover_stale_quiz_tasks()
-    yield
-    # shutdown：释放连接池全部连接，避免进程退出后残留连接
-    await close_db()
-    logger.info("应用已关闭，数据库连接池已释放")
+    # 知识库：回收遗留 processing 文档 → 启动时清理一次过期文档 → 启动周期清理协程
+    await knowledge_service.recover_stale_kb_documents()
+    try:
+        await knowledge_service.cleanup_expired_documents()
+    except Exception as exc:
+        logger.error("启动清理过期知识库文档失败：%s", str(exc)[:300])
+    cleanup_task = asyncio.create_task(knowledge_service.kb_cleanup_loop())
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleanup_task
+        # shutdown：释放 PGVector 引擎与业务连接池全部连接
+        try:
+            await close_vector_store()
+        except Exception as exc:
+            logger.warning("关闭 PGVector 向量引擎异常：%s", str(exc)[:200])
+        await close_db()
+        logger.info("应用已关闭，数据库连接池已释放")
 
 
 app = FastAPI(

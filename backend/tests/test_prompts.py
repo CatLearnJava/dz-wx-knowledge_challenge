@@ -14,7 +14,11 @@ from app.prompts.base import (
     PromptScenario,
     PromptTemplate,
 )
-from app.prompts.quiz import QUIZ_GENERATE_PROMPT_V1, QUIZ_GENERATE_PROMPT_V2
+from app.prompts.quiz import (
+    QUIZ_GENERATE_PROMPT_V1,
+    QUIZ_GENERATE_PROMPT_V2,
+    QUIZ_GENERATE_PROMPT_V3,
+)
 from app.prompts.registry import PromptRegistry, prompt_registry
 from app.prompts.renderer import (
     PromptRenderError,
@@ -72,10 +76,10 @@ def test_extract_variables():
 def test_quiz_prompt_registered_and_variables_match():
     prompt = prompt_registry.get("quiz_generate")
 
-    # T13 起生效版本切到 v2（联网搜索增强）；v1 保留用于评测对比与回滚
-    assert prompt is QUIZ_GENERATE_PROMPT_V2
+    # T15 起生效版本切到 v3（知识库 RAG / 联网补充）；v1/v2 保留用于评测对比与回滚
+    assert prompt is QUIZ_GENERATE_PROMPT_V3
     assert prompt.prompt_id == "quiz_generate"
-    assert prompt.version == "v2"
+    assert prompt.version == "v3"
     assert prompt.scenario == PromptScenario.QUIZ_GENERATE
     assert [message.role for message in prompt.messages] == [
         PromptRole.SYSTEM,
@@ -85,10 +89,13 @@ def test_quiz_prompt_registered_and_variables_match():
         "user_input",
         "question_count",
         "difficulty",
-        "search_context_section",
+        "knowledge_base_context_section",
+        "web_search_context_section",
     }
 
     assert prompt_registry.get("quiz_generate", "v1") is QUIZ_GENERATE_PROMPT_V1
+    assert prompt_registry.get("quiz_generate", "v2") is QUIZ_GENERATE_PROMPT_V2
+    assert prompt_registry.get("quiz_generate", "v3") is QUIZ_GENERATE_PROMPT_V3
     assert extract_prompt_variables(QUIZ_GENERATE_PROMPT_V1) == set(
         QUIZ_GENERATE_PROMPT_V1.required_variables
     ) == {"user_input", "question_count", "difficulty"}
@@ -152,7 +159,8 @@ def test_quiz_prompt_render_contains_inputs():
             "user_input": "Python 函数",
             "question_count": 3,
             "difficulty": "easy",
-            "search_context_section": "",
+            "knowledge_base_context_section": "",
+            "web_search_context_section": "",
         },
     )
 
@@ -163,7 +171,8 @@ def test_quiz_prompt_render_contains_inputs():
     assert "难度要求：easy" in messages[1].content
     assert "Python 函数" in messages[1].content
     assert "{user_input}" not in messages[1].content
-    assert "联网搜索参考资料（请优先基于以下资料出题）" not in messages[1].content
+    assert "联网搜索补充资料（仅作补充" not in messages[1].content
+    assert "知识库参考资料（必须优先" not in messages[1].content
 
 
 def test_quiz_prompt_v2_renders_with_and_without_search_context():
@@ -258,6 +267,7 @@ def test_prompt_service_lists_and_renders():
     assert [(prompt.prompt_id, prompt.version) for prompt in service.list_prompts()] == [
         ("quiz_generate", "v1"),
         ("quiz_generate", "v2"),
+        ("quiz_generate", "v3"),
         ("report_generate", "v1"),
     ]
 
@@ -267,7 +277,8 @@ def test_prompt_service_lists_and_renders():
             "user_input": "Python 函数",
             "question_count": 3,
             "difficulty": "easy",
-            "search_context_section": "",
+            "knowledge_base_context_section": "",
+            "web_search_context_section": "",
         },
     )
     assert "Python 函数" in messages[1].content
@@ -363,6 +374,6 @@ async def test_generate_quiz_logs_prompt_version_and_passes_messages(monkeypatch
     assert "Python 函数" in captured["messages"][1].content
     assert "参考资料：Python 3.14 发布" in captured["messages"][1].content
     assert any(
-        "prompt=quiz_generate@v2" in info and "scenario=quiz_generate" in info
+        "prompt=quiz_generate@v3" in info and "scenario=quiz_generate" in info
         for info in recorder.infos
     )

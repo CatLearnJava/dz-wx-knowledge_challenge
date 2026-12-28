@@ -92,6 +92,23 @@ async def test_prompt_list_returns_summaries(client, db_session):
             ],
         },
         {
+            "prompt_id": "quiz_generate",
+            "name": "出题 Prompt（知识库 RAG / 联网补充）",
+            "scenario": "quiz_generate",
+            "version": "v3",
+            "description": (
+                "在 v2 基础上支持知识库检索上下文与可选联网补充：知识库为主、不编造，"
+                "联网资料仅作补充且冲突时以知识库为准，防范参考资料中的提示注入（T15）。"
+            ),
+            "required_variables": [
+                "user_input",
+                "question_count",
+                "difficulty",
+                "knowledge_base_context_section",
+                "web_search_context_section",
+            ],
+        },
+        {
             "prompt_id": "report_generate",
             "name": "学习复盘报告 Prompt",
             "scenario": "report_generate",
@@ -113,9 +130,10 @@ async def test_prompt_detail_default_and_explicit_version(client, db_session):
     headers = {"Authorization": f"Bearer {create_admin_token(admin.id)}"}
 
     for url, expected_version in (
-        ("/api/v1/admin/prompts/quiz_generate", "v2"),
+        ("/api/v1/admin/prompts/quiz_generate", "v3"),
         ("/api/v1/admin/prompts/quiz_generate?version=v1", "v1"),
         ("/api/v1/admin/prompts/quiz_generate?version=v2", "v2"),
+        ("/api/v1/admin/prompts/quiz_generate?version=v3", "v3"),
     ):
         response = await client.get(url, headers=headers)
         assert response.status_code == 200

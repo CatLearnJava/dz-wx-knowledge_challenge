@@ -86,6 +86,36 @@ class Settings(BaseSettings):
     # 全局同时进行中的异步出题任务上限（pending/running）
     quiz_max_active_tasks_global: int = Field(default=20, ge=1)
 
+    # ---- 知识库 / RAG（T15） ----
+    # 百炼向量模型（OpenAI 兼容接口）
+    dashscope_embedding_model: str = Field(default="text-embedding-v4")
+    # text-embedding-v4 默认输出 1024 维；与 langchain_pg_embedding.embedding vector(1024) 对齐
+    kb_embedding_dimension: int = Field(default=1024, ge=1)
+    # 文档上传与保留策略
+    kb_upload_dir: str = Field(default="./data/uploads")
+    kb_max_file_size_mb: int = Field(default=10, ge=1)
+    kb_max_documents_per_user: int = Field(default=10, ge=1)
+    kb_retention_days: int = Field(default=7, ge=1)
+    # 过期文档周期清理间隔（秒）
+    kb_cleanup_interval_seconds: int = Field(default=3600, ge=1)
+    # 分块参数（目标约 600~800 字，overlap 100~150）
+    kb_chunk_size: int = Field(default=700, ge=100, le=4000)
+    kb_chunk_overlap: int = Field(default=120, ge=0, le=1000)
+    # 混合检索参数：向量召回 + 关键词召回 → RRF 融合 → Rerank → top_k
+    kb_dense_fetch_k: int = Field(default=20, ge=1, le=100)
+    kb_keyword_fetch_k: int = Field(default=20, ge=1, le=100)
+    kb_fusion_candidate_k: int = Field(default=12, ge=1, le=50)
+    kb_rrf_k: int = Field(default=60, ge=1)
+    kb_keyword_min_similarity: float = Field(default=0.05, ge=0.0, le=1.0)
+    kb_retrieve_top_k: int = Field(default=4, ge=1, le=20)
+    # DashScope Rerank：超时/异常/未配置 key 自动降级为 RRF 排序结果
+    rerank_enabled: bool = Field(default=True)
+    dashscope_rerank_model: str = Field(default="gte-rerank-v2")
+    rerank_top_n: int = Field(default=4, ge=1, le=20)
+    rerank_timeout_seconds: float = Field(default=10.0, gt=0)
+    # 注入出题 Prompt 的知识库上下文最大字符数
+    rag_context_max_chars: int = Field(default=3200, ge=100)
+
     # JWT 签发/解析密钥（与源项目同算法 HS256；生产环境必须替换为强随机值）
     jwt_secret: str = Field(default="change-me-in-production")
     # JWT 有效期（分钟）
@@ -121,6 +151,13 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=10)  ## 突发流量下允许超出 pool_size 的最大连接数
     db_pool_pre_ping: bool = Field(default=True)  ## 取连接前先 ping，避免拿到已被数据库/网络关闭的死连接
 
+    @property
+    def kb_upload_path(self) -> Path:
+        """知识库上传根目录：相对路径统一锚定到 backend/ 目录。"""
+        path = Path(self.kb_upload_dir)
+        if not path.is_absolute():
+            path = BACKEND_DIR / path
+        return path
 
 
 @lru_cache
