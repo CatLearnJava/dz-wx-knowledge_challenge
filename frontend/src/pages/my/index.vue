@@ -24,6 +24,7 @@ interface HistoryCardItem {
   questionCount: number
   sourceType: string
   sourceLabel: string
+  dateLabel: string
 }
 
 const { themeId, themeClass, themeOptions, setTheme, applyNativeTheme } = useTheme()
@@ -56,6 +57,7 @@ const historyList = computed<HistoryCardItem[]>(() => {
       questionCount: item.questionCount,
       sourceType,
       sourceLabel: getQuizSourceLabel(sourceType),
+      dateLabel: formatHistoryDate(item.completedAt),
     }
   })
 })
@@ -90,6 +92,23 @@ function resolveLocalSourceType(settings?: QuizGenerationSettings): string {
   return 'web'
 }
 
+function formatHistoryDate(value: string | number): string {
+  if (typeof value === 'number') {
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return ''
+    const pad = (num: number) => String(num).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  }
+  const text = (value || '').trim()
+  if (!text) return ''
+  const matched = text.match(/^(\d{4}-\d{2}-\d{2})/)
+  if (matched) return matched[1]
+  const date = new Date(text)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (num: number) => String(num).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
 function mapServerItem(item: ServerHistoryItem): HistoryCardItem {
   const sourceType = item.source_type || 'web'
   return {
@@ -99,6 +118,7 @@ function mapServerItem(item: ServerHistoryItem): HistoryCardItem {
     questionCount: item.question_count,
     sourceType,
     sourceLabel: getQuizSourceLabel(sourceType),
+    dateLabel: formatHistoryDate(item.created_at),
   }
 }
 
@@ -350,7 +370,7 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
             <view class="record-card__main">
               <text class="record-card__title">{{ item.title }}</text>
               <text class="record-card__meta">
-                {{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
+                <text v-if="item.dateLabel">{{ item.dateLabel }} · </text>{{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
               </text>
             </view>
             <view class="record-card__side">
