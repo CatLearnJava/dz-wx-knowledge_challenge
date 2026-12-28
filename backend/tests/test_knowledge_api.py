@@ -278,6 +278,51 @@ async def test_knowledge_requires_login_and_tenant_isolation(
     assert fake_vector_delete == []
 
 
+async def test_upload_prefers_client_original_file_name(
+    client, db_session, fake_vector_add
+):
+    """小程序临时路径上传时，multipart 文件名可能是随机串；form 字段 file_name 应生效。"""
+    user = await make_user(db_session, "filename-openid")
+    token = make_token(user.id, "filename-openid")
+    content = "# 机器学习基础\n\n监督学习需要标注数据。".encode("utf-8")
+
+    resp = await client.post(
+        "/api/v1/knowledge/documents",
+        files={
+            "file": (
+                "QrwDCtu0XMJzf6ea650389e2d5985d55cf249ee69d18.md",
+                content,
+                "text/markdown",
+            )
+        },
+        data={"file_name": "机器学习笔记.md"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert data["file_name"] == "机器学习笔记.md"
+    doc_id = data["doc_id"]
+    final = await wait_doc_status(client, doc_id, token, "ready")
+    assert final["file_name"] == "机器学习笔记.md"
+
+    list_resp = await client.get(
+        "/api/v1/knowledge/documents",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    items = list_resp.json()["data"]["items"]
+    assert items[0]["file_name"] == "机器学习笔记.md"
+
+    # 路径穿越文件名只保留 basename
+    resp2 = await client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("temp.txt", "第二份文档".encode(), "text/plain")},
+        data={"file_name": "../../目录/语法笔记.txt"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp2.status_code == 200
+    assert resp2.json()["data"]["file_name"] == "语法笔记.txt"
+
+
 async def test_parse_failure_marks_failed(client, db_session, monkeypatch):
     user = await make_user(db_session, "fail-openid")
     token = make_token(user.id)

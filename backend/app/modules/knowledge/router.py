@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Path, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Path, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.auth import get_current_user
@@ -45,11 +45,20 @@ async def upload_document(
     file: Annotated[UploadFile, File(description="待上传的文档文件")],
     current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db)],
+    file_name: Annotated[
+        str | None,
+        Form(
+            description=(
+                "客户端原始文件名（可选）；小程序临时文件路径可能丢失原始文件名，"
+                "传此字段用于展示真实文件名与判断扩展名"
+            )
+        ),
+    ] = None,
 ) -> ApiResponse[KnowledgeUploadResponse]:
     result = await service.handle_upload(
         session,
         user_id=current_user.id,
-        filename=file.filename,
+        filename=(file_name or "").strip() or file.filename,
         upload_file=file,
     )
     return ApiResponse[KnowledgeUploadResponse].success(data=result)

@@ -371,6 +371,7 @@ async function handleUploadClick() {
       await uploadKnowledgeDocument({
         filePath: picked.path,
         file: picked.file,
+        fileName: picked.name,
         name: 'file',
       })
       uni.showToast({ title: '上传成功，正在解析文档', icon: 'none' })
@@ -941,7 +942,7 @@ onUnload(() => {
       </view>
     </view>
 
-    <app-tabbar active="knowledge" />
+    <app-tabbar v-if="!configVisible" active="knowledge" />
   </view>
 </template>
 
@@ -1361,7 +1362,8 @@ onUnload(() => {
 .sheet-mask {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  /* 高于底部导航 z-index: 99，避免 tabbar 盖住弹层与底部操作按钮 */
+  z-index: 1000;
   display: flex;
   align-items: flex-end;
   background-color: rgba(20, 14, 8, 0.45);
@@ -1369,8 +1371,12 @@ onUnload(() => {
 
 .config-sheet {
   width: 100%;
+  max-height: 86vh;
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 32rpx 32rpx 48rpx;
+  padding-bottom: calc(48rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
   border-radius: 32rpx 32rpx 0 0;
   background-color: var(--color-surface);
 }

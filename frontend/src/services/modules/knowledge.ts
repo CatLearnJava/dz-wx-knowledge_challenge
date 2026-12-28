@@ -43,12 +43,15 @@ export interface KnowledgeStatusResponse {
 export function uploadKnowledgeDocument(options: {
   filePath: string
   file?: File
+  /** 客户端原始文件名；小程序临时路径上传时避免展示成随机 temp 文件名 */
+  fileName?: string
   name?: string
 }): Promise<KnowledgeUploadResponse> {
   return uploadFile<KnowledgeUploadResponse>('/knowledge/documents', {
     filePath: options.filePath,
     file: options.file,
     name: 'file',
+    formData: options.fileName ? { file_name: options.fileName } : undefined,
     timeout: 120000,
   })
 }

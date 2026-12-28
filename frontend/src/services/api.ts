@@ -35,6 +35,8 @@ export interface UploadFileOptions {
   file?: File
   /** multipart 表单字段名，默认 file */
   name?: string
+  /** 随文件一起提交的普通表单字段（如小程序端原始文件名） */
+  formData?: Record<string, string>
   timeout?: number
 }
 
@@ -149,7 +151,7 @@ export function uploadFile<T>(
   url: string,
   options: UploadFileOptions,
 ): Promise<T> {
-  const { filePath, file, name = 'file', timeout = 120000 } = options
+  const { filePath, file, name = 'file', formData, timeout = 120000 } = options
   const header: Record<string, string> = {}
   const token = getToken()
   if (token) {
@@ -161,6 +163,7 @@ export function uploadFile<T>(
       url: `${BASE_URL}${url}`,
       name,
       header,
+      formData,
       timeout,
       success: (res) => {
         let body: ApiResponse<T> | ErrorResponseBody | undefined
