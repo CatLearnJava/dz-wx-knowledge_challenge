@@ -20,9 +20,11 @@ from app.common.exceptions import (
 from app.common.rate_limit import quiz_generate_rate_limiter
 from app.core.config import get_settings
 from app.core.logging import get_logger
-from app.db.models import QuizTask
+from app.db.models import KbDocument, QuizTask
 from app.db.session import AsyncSessionLocal
 from app.llm.errors import LLMProviderError, LLMProviderResponseParseError
+from app.modules.knowledge import service as knowledge_service
+from app.modules.knowledge.retrieval import fetch_rag_context
 from app.modules.quiz import repository, task_repository
 from app.modules.quiz.llm import generate_quiz
 from app.modules.quiz.llm_output_schemas import QuizOutput
@@ -46,6 +48,8 @@ _QUIZ_TASK_GENERIC_ERROR_MESSAGE = "题库生成失败，请稍后重试"
 # 出题任务进行中的阶段提示（进程内状态，供轮询接口返回给前端按钮展示）
 _TASK_PENDING_PROGRESS_MESSAGE = "AI 正在准备出题任务"
 _SEARCH_PROGRESS_MESSAGE = "AI 正在联网搜索题目"
+_RAG_PROGRESS_MESSAGE = "AI 正在检索知识库资料"
+_RAG_WEB_PROGRESS_MESSAGE = "AI 正在联网补充资料"
 _GENERATE_PROGRESS_MESSAGE = "AI 正在生成题目"
 _LLM_RETRY_PROGRESS_MESSAGE = "模型出题响应异常，正在重试"
 
@@ -61,13 +65,91 @@ def _clear_task_progress(task_id: str) -> None:
 
 
 def _validate_quiz_request(req: QuizGenerateRequest) -> None:
-    """请求前置校验：内容过滤与 doc_id 拒绝（同步/异步共用，失败不建任务）。"""
+    """请求前置校验：内容过滤（同步/异步共用，失败不建任务）。"""
     if not check_content(req.user_input):
         raise ContentFilterError("输入内容包含不当内容，请修改后重试")
 
-    # T02 不做知识库/RAG：doc_id 非空时显式拒绝，避免静默忽略误导调用方
-    if req.doc_id is not None:
-        raise KnowledgeBaseError("知识库出题功能暂未开放，请稍后重试")
+
+async def _validate_doc_for_quiz(
+    session: AsyncSession,
+    req: QuizGenerateRequest,
+    user_id: int | None,
+) -> KbDocument | None:
+    """知识库出题前置校验：需登录、文档归属当前用户、未过期且解析完成。"""
+    if req.doc_id is None:
+        return None
+    if user_id is None:
+        raise KnowledgeBaseError("使用知识库出题需要先登录")
+    return await knowledge_service.get_ready_document(
+        session, user_id=user_id, doc_id=req.doc_id
+    )
+
+
+async def _prepare_quiz_contexts(
+    req: QuizGenerateRequest,
+    doc: KbDocument | None,
+    *,
+    on_rag_degraded: Callable[[str], None] | None = None,
+    on_web_degraded: Callable[[str], None] | None = None,
+    on_web_phase: Callable[[], None] | None = None,
+) -> tuple[str, str]:
+    """获取出题参考资料，返回 (知识库上下文, 联网搜索上下文)。
+
+    - 无 doc_id：沿用原有联网搜索逻辑（可降级为空串），不读知识库；
+    - 有 doc_id：知识库检索为主（失败/为空直接抛错，不静默降级）；
+      仅当显式 use_web_search=True 时调用联网搜索作为补充，联网失败仅降级为空补充。
+    """
+    if req.doc_id is None:
+        if on_web_degraded is not None:
+            web_context = await fetch_search_context(
+                req.user_input, on_degraded=on_web_degraded
+            )
+        else:
+            web_context = await fetch_search_context(req.user_input)
+        return "", web_context
+
+    if doc is None:
+        raise KnowledgeBaseError("文档状态异常，请重新上传")
+    rag_context = await fetch_rag_context(
+        user_id=doc.user_id,
+        doc_id=doc.doc_id,
+        file_name=doc.file_name,
+        user_input=req.user_input,
+        on_degraded=on_rag_degraded,
+    )
+    web_context = ""
+    if req.use_web_search:
+        if on_web_phase is not None:
+            on_web_phase()
+        if on_web_degraded is not None:
+            web_context = await fetch_search_context(
+                req.user_input, on_degraded=on_web_degraded
+            )
+        else:
+            web_context = await fetch_search_context(req.user_input)
+    return rag_context, web_context
+
+
+def _build_generate_quiz_kwargs(
+    *,
+    user_input: str,
+    question_count: int,
+    difficulty: str,
+    rag_context: str,
+    web_context: str,
+) -> dict[str, str | int]:
+    """构造传给 generate_quiz 的关键字参数，保持无 doc_id 调用与旧契约一致。"""
+    kwargs: dict[str, str | int] = {
+        "user_input": user_input,
+        "question_count": question_count,
+        "difficulty": difficulty,
+        "search_context": web_context,
+    }
+    if rag_context:
+        kwargs["rag_context"] = rag_context
+        if web_context:
+            kwargs["web_context"] = web_context
+    return kwargs
 
 
 def _rate_limit_identity(user_id: int | None, client_ip: str) -> str:
@@ -104,6 +186,8 @@ def _is_same_task_request(task: QuizTask, req: QuizGenerateRequest) -> bool:
         task.user_input == req.user_input
         and task.question_count == req.question_count
         and task.difficulty == req.difficulty
+        and task.doc_id == req.doc_id
+        and bool(task.use_web_search) == bool(req.use_web_search)
     )
 
 
@@ -112,7 +196,8 @@ async def _generate_quiz_with_retry(
     user_input: str,
     question_count: int,
     difficulty: str,
-    search_context: str,
+    rag_context: str = "",
+    web_context: str = "",
     on_retry: Callable[[], None] | None = None,
 ) -> QuizOutput:
     """调用出题 LLM；结构化解析失败时仅重试一次。
@@ -120,32 +205,37 @@ async def _generate_quiz_with_retry(
     重试策略：
     - 仅对 ``LLMProviderResponseParseError``（模型返回空/无法解析的结构化结果）重试；
       网络超时、鉴权、限流等错误不在这里重试，避免放大故障；
-    - 有联网搜索资料时，重试降级为 ``search_context=""``（不带资料重新出题）；
-      无资料时按原参数重试一次；
+    - 有知识库上下文时保留知识库资料，仅去掉联网补充重新出题；
+    - 仅联网搜索资料时，重试降级为 ``search_context=""``（不带资料重新出题）；
     - 最多重试一次，二次失败由调用方按原逻辑转业务失败。
     """
+    request_kwargs = _build_generate_quiz_kwargs(
+        user_input=user_input,
+        question_count=question_count,
+        difficulty=difficulty,
+        rag_context=rag_context,
+        web_context=web_context,
+    )
     try:
-        return await generate_quiz(
-            user_input=user_input,
-            question_count=question_count,
-            difficulty=difficulty,
-            search_context=search_context,
-        )
+        return await generate_quiz(**request_kwargs)
     except LLMProviderResponseParseError as exc:
         logger.warning(
-            "出题 LLM 结构化输出解析失败，仅重试一次：search_context_chars=%s message=%s",
-            len(search_context),
+            "出题 LLM 结构化输出解析失败，仅重试一次：rag_context_chars=%s "
+            "web_context_chars=%s message=%s",
+            len(rag_context),
+            len(web_context),
             exc.message,
         )
         if on_retry is not None:
             on_retry()
-        fallback_context = "" if search_context else search_context
-        return await generate_quiz(
-            user_input=user_input,
-            question_count=question_count,
-            difficulty=difficulty,
-            search_context=fallback_context,
-        )
+        retry_kwargs = dict(request_kwargs)
+        if rag_context:
+            retry_kwargs["search_context"] = ""
+            if "web_context" in retry_kwargs:
+                retry_kwargs["web_context"] = ""
+        else:
+            retry_kwargs["search_context"] = ""
+        return await generate_quiz(**retry_kwargs)
 
 
 async def handle_quiz_generate(
@@ -155,14 +245,16 @@ async def handle_quiz_generate(
     *,
     client_ip: str = "unknown",
 ) -> QuizGenerateResponse:
-    """同步出题：校验 → 限流 → 搜索(可降级) → 调 LLM → 可选落库 → 统一响应。"""
+    """同步出题：校验 → 知识库/联网资料获取 → 限流 → 调 LLM → 可选落库。"""
     _validate_quiz_request(req)
+    doc = await _validate_doc_for_quiz(session, req, user_id)
     _enforce_generate_rate_limit(user_id=user_id, client_ip=client_ip)
 
-    # 联网搜索内部已做开关/超时/异常降级，失败时返回空串，不阻断出题
-    search_context = await fetch_search_context(req.user_input)
+    rag_context, web_context = await _prepare_quiz_contexts(req, doc)
     logger.info(
-        "同步出题参考资料获取完成：search_context_chars=%s", len(search_context)
+        "同步出题参考资料获取完成：rag_context_chars=%s web_context_chars=%s",
+        len(rag_context),
+        len(web_context),
     )
 
     try:
@@ -170,7 +262,8 @@ async def handle_quiz_generate(
             user_input=req.user_input,
             question_count=req.question_count,
             difficulty=req.difficulty,
-            search_context=search_context,
+            rag_context=rag_context,
+            web_context=web_context,
         )
     except LLMProviderError as exc:
         # 仅记录安全文案；raw_error 细节由 app.llm.errors 统一写日志，不透传给前端
@@ -225,6 +318,7 @@ async def create_quiz_task(
 ) -> QuizTaskCreateResponse:
     """创建异步出题任务：校验 → 限流 → 幂等/进行中复用与上限检查 → 落库 → 启动后台协程。"""
     _validate_quiz_request(req)
+    await _validate_doc_for_quiz(session, req, user_id)
     _enforce_generate_rate_limit(user_id=user_id, client_ip=client_ip)
 
     settings = get_settings()
@@ -265,6 +359,8 @@ async def create_quiz_task(
             user_input=req.user_input,
             question_count=req.question_count,
             difficulty=req.difficulty,
+            doc_id=req.doc_id,
+            use_web_search=req.use_web_search,
         )
         if active_duplicate is not None:
             reused_task_id = active_duplicate.task_id
@@ -308,6 +404,8 @@ async def create_quiz_task(
             user_input=req.user_input,
             question_count=req.question_count,
             difficulty=req.difficulty,
+            doc_id=req.doc_id,
+            use_web_search=req.use_web_search,
             idempotency_key=stored_idempotency_key,
         )
     except IntegrityError:
@@ -409,12 +507,19 @@ async def _execute_quiz_task(
     user_id: int | None,
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    """后台任务主体：running → 搜索(可降级) → 出题 → 可选落库 → completed。"""
+    """后台任务主体：running → 知识库/联网资料获取 → 出题 → 可选落库 → completed。"""
     logger.info("异步出题任务开始执行：task_id=%s, user_id=%s", task_id, user_id)
+    doc: KbDocument | None = None
     async with session_factory() as session:
         await task_repository.update_task_status(session, task_id, status="running")
+        if req.doc_id is not None:
+            if user_id is None:
+                raise KnowledgeBaseError("使用知识库出题需要先登录")
+            doc = await knowledge_service.get_ready_document(
+                session, user_id=user_id, doc_id=req.doc_id
+            )
 
-    # 搜索与 LLM 阶段不占用数据库连接：每次落库使用独立短生命周期会话
+    # 检索/搜索与 LLM 阶段不占用数据库连接：每次落库使用独立短生命周期会话
     search_degraded_message: str | None = None
 
     def on_search_degraded(message: str) -> None:
@@ -422,16 +527,41 @@ async def _execute_quiz_task(
         search_degraded_message = message
         _set_task_progress(task_id, message)
 
-    _set_task_progress(task_id, _SEARCH_PROGRESS_MESSAGE)
-    search_context = await fetch_search_context(
-        req.user_input, on_degraded=on_search_degraded
-    )
+    def on_rag_degraded(message: str) -> None:
+        nonlocal search_degraded_message
+        search_degraded_message = message
+        _set_task_progress(task_id, message)
+
+    if req.doc_id is None:
+        _set_task_progress(task_id, _SEARCH_PROGRESS_MESSAGE)
+        rag_context = ""
+        web_context = await fetch_search_context(
+            req.user_input, on_degraded=on_search_degraded
+        )
+    else:
+        _set_task_progress(task_id, _RAG_PROGRESS_MESSAGE)
+        rag_context = await fetch_rag_context(
+            user_id=user_id or 0,
+            doc_id=req.doc_id,
+            file_name=doc.file_name if doc is not None else "",
+            user_input=req.user_input,
+            on_degraded=on_rag_degraded,
+        )
+        web_context = ""
+        if req.use_web_search:
+            _set_task_progress(task_id, _RAG_WEB_PROGRESS_MESSAGE)
+            web_context = await fetch_search_context(
+                req.user_input, on_degraded=on_search_degraded
+            )
+
     if search_degraded_message is None:
         _set_task_progress(task_id, _GENERATE_PROGRESS_MESSAGE)
     logger.info(
-        "异步出题任务参考资料获取完成：task_id=%s, search_context_chars=%s",
+        "异步出题任务参考资料获取完成：task_id=%s rag_context_chars=%s "
+        "web_context_chars=%s",
         task_id,
-        len(search_context),
+        len(rag_context),
+        len(web_context),
     )
 
     try:
@@ -439,7 +569,8 @@ async def _execute_quiz_task(
             user_input=req.user_input,
             question_count=req.question_count,
             difficulty=req.difficulty,
-            search_context=search_context,
+            rag_context=rag_context,
+            web_context=web_context,
             on_retry=lambda: _set_task_progress(
                 task_id, _LLM_RETRY_PROGRESS_MESSAGE
             ),
@@ -524,6 +655,13 @@ async def _run_quiz_task(
     except QuizGenerationError as exc:
         logger.error(
             "异步出题任务失败：task_id=%s, message=%s", task_id, exc.message
+        )
+        await _fail_quiz_task(task_id, exc.message)
+    except KnowledgeBaseError as exc:
+        logger.error(
+            "异步出题任务知识库校验/检索失败：task_id=%s, message=%s",
+            task_id,
+            exc.message,
         )
         await _fail_quiz_task(task_id, exc.message)
     except Exception as exc:

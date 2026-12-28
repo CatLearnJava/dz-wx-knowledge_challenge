@@ -9,13 +9,17 @@
 from __future__ import annotations
 
 from app.prompts.base import PromptScenario, PromptTemplate
-from app.prompts.quiz import QUIZ_GENERATE_PROMPT_V1, QUIZ_GENERATE_PROMPT_V2
+from app.prompts.quiz import (
+    QUIZ_GENERATE_PROMPT_V1,
+    QUIZ_GENERATE_PROMPT_V2,
+    QUIZ_GENERATE_PROMPT_V3,
+)
 from app.prompts.report import REPORT_GENERATE_PROMPT_V1
 from app.prompts.renderer import extract_prompt_variables
 
 # 当前各 Prompt 的生效版本；切换版本时只改这里，不改业务调用方
 ACTIVE_PROMPT_VERSIONS: dict[str, str] = {
-    "quiz_generate": "v2",
+    "quiz_generate": "v3",
     "report_generate": "v1",
 }
 
@@ -96,6 +100,7 @@ class PromptRegistry:
 prompt_registry = PromptRegistry(active_versions=ACTIVE_PROMPT_VERSIONS)
 prompt_registry.register(QUIZ_GENERATE_PROMPT_V1)
 prompt_registry.register(QUIZ_GENERATE_PROMPT_V2)
+prompt_registry.register(QUIZ_GENERATE_PROMPT_V3)
 prompt_registry.register(REPORT_GENERATE_PROMPT_V1)
 
 

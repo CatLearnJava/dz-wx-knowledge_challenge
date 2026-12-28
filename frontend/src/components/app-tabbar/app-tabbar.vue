@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // 自绘底部导航：跟随主题 CSS 变量变色，页面切换使用 uni.reLaunch
-type TabKey = 'index' | 'my'
+type TabKey = 'index' | 'knowledge' | 'my'
 
 withDefaults(defineProps<{ active: TabKey }>(), {})
 
 const tabs: Array<{ key: TabKey; label: string; icon: string; url: string }> = [
   { key: 'index', label: '闯关', icon: '🏠', url: '/pages/index/index' },
+  { key: 'knowledge', label: '知识库', icon: '📚', url: '/pages/knowledge/index' },
   { key: 'my', label: '我的', icon: '👤', url: '/pages/my/index' },
 ]
 

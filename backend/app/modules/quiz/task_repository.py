@@ -38,6 +38,8 @@ async def create_task(
     user_input: str,
     question_count: int,
     difficulty: str,
+    doc_id: str | None = None,
+    use_web_search: bool = False,
     idempotency_key: str | None = None,
 ) -> QuizTask:
     """新增一条 pending 状态的异步出题任务并落库，返回 ORM 实体。"""
@@ -47,6 +49,8 @@ async def create_task(
         user_input=user_input,
         question_count=question_count,
         difficulty=difficulty,
+        doc_id=doc_id,
+        use_web_search=bool(use_web_search),
         status="pending",
         idempotency_key=idempotency_key,
     )
@@ -82,6 +86,8 @@ async def find_active_duplicate(
     user_input: str,
     question_count: int,
     difficulty: str,
+    doc_id: str | None = None,
+    use_web_search: bool = False,
 ) -> QuizTask | None:
     """查找同一登录用户进行中且参数完全相同的异步出题任务。"""
     result = await session.execute(
@@ -92,6 +98,8 @@ async def find_active_duplicate(
             QuizTask.user_input == user_input,
             QuizTask.question_count == question_count,
             QuizTask.difficulty == difficulty,
+            QuizTask.doc_id == doc_id,
+            QuizTask.use_web_search == bool(use_web_search),
         )
         .order_by(QuizTask.id.desc())
         .limit(1)

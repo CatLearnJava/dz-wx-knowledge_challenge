@@ -12,7 +12,7 @@ import type { ThemeId } from '../../theme/themes'
 import AppTabbar from '../../components/app-tabbar/app-tabbar.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
 
-// “我的”页：用户资料 + 闯关统计/记录（登录态服务端、游客态本地）+ 主题色切换 + 知识库入口占位
+// “我的”页：用户资料 + 闯关统计/记录（登录态服务端、游客态本地）+ 主题色切换
 interface HistoryCardItem {
   quizId: string
   title: string
@@ -107,10 +107,6 @@ onReachBottom(() => {
 
 function handleThemeSelect(id: ThemeId) {
   setTheme(id)
-}
-
-function handleKnowledgeClick() {
-  uni.showToast({ title: '知识库功能即将上线', icon: 'none' })
 }
 
 function handleRecordClick(item: HistoryCardItem) {
@@ -292,12 +288,6 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
         <view v-else class="guest-pill">
           <text>游客模式 · 不累计经验</text>
         </view>
-      </view>
-
-      <!-- 我的知识库入口占位 -->
-      <view class="menu-card" @click="handleKnowledgeClick">
-        <text class="menu-card__left">📚 我的知识库</text>
-        <text class="menu-card__arrow">›</text>
       </view>
 
       <!-- 主题色切换 -->
@@ -536,30 +526,6 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   font-size: 28rpx;
   font-weight: 700;
   color: var(--color-text);
-}
-
-.menu-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 26rpx 24rpx;
-  margin-bottom: 20rpx;
-  border-radius: var(--radius-card);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.menu-card__left {
-  font-size: 28rpx;
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.menu-card__arrow {
-  font-size: 34rpx;
-  line-height: 1;
-  color: var(--color-text-tertiary);
 }
 
 .theme-card {

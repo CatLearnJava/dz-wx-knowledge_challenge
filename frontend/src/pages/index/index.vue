@@ -22,7 +22,7 @@ import AppTabbar from '../../components/app-tabbar/app-tabbar.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
 import TipCard from '../../components/tip-card/tip-card.vue'
 
-// 正式首页（闯关 tab）：输入学习内容 → 出题 → 进入闯关；展示最近闯关（登录态服务端 / 游客态本地）与学习小贴士
+// 正式首页（闯关 tab）：输入学习内容 → 出题 → 进入闯关；历史记录统一收敛到「我的」页
 const CURRENT_QUIZ_KEY = 'currentQuizData'
 const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
 const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
@@ -51,13 +51,6 @@ const userStore = useUserStore()
 const { userInfo } = storeToRefs(userStore)
 const historyStore = useHistoryStore()
 
-interface HistoryCardItem {
-  quizId: string
-  title: string
-  accuracy: number
-  questionCount: number
-}
-
 interface ActiveQuizTask {
   taskId: string
   userInput: string
@@ -71,7 +64,6 @@ const loading = ref(false)
 const loadingTipIndex = ref(0)
 // 后端轮询返回的阶段提示（联网搜索降级/模型出题重试）；为空时回退本地轮播 tips
 const progressMessage = ref('')
-const historyList = ref<HistoryCardItem[]>([])
 
 const questionCountOptions = [3, 4, 5, 6, 7, 8, 9, 10]
 const questionCountLabels = questionCountOptions.map((count) => `${count} 题`)
@@ -352,40 +344,6 @@ function cancelActiveFlowForUnload() {
   loading.value = false
 }
 
-function loadLocalRecentHistory() {
-  historyList.value = historyStore.localItems
-    .slice(0, 4)
-    .map((item) => ({
-      quizId: item.quizId,
-      title: item.title,
-      accuracy: item.accuracy,
-      questionCount: item.questionCount,
-    }))
-}
-
-async function loadRecentHistory() {
-  // 先按当前登录态快速展示：登录态等待登录结果后以服务端为准，游客态展示本地缓存
-  if (!isLoggedIn.value) loadLocalRecentHistory()
-  await waitForLogin()
-  if (!isLoggedIn.value) {
-    loadLocalRecentHistory()
-    return
-  }
-  try {
-    // Store 命中缓存时不会重复请求 /users/quizzes；仅在首次/失效后重新拉取
-    const items = await historyStore.loadRecent()
-    historyList.value = items.map((item) => ({
-      quizId: item.quiz_id,
-      title: item.title,
-      accuracy: Math.round(item.accuracy),
-      questionCount: item.question_count,
-    }))
-  } catch {
-    // 登录态服务端请求失败：保留当前已有列表（首次为空时回退本地缓存）不阻塞首页
-    if (historyList.value.length === 0) loadLocalRecentHistory()
-  }
-}
-
 onShow(() => {
   applyNativeTheme()
   markPageVisible()
@@ -393,7 +351,6 @@ onShow(() => {
   uni.removeStorageSync(CURRENT_QUIZ_KEY)
   uni.removeStorageSync(ANSWER_RECORDS_KEY)
   uni.removeStorageSync(CURRENT_QUIZ_SETTINGS_KEY)
-  void loadRecentHistory()
   if (loading.value) {
     // 切页前正在出题：恢复 loading 提示，轮询会从挂起处继续
     startLoadingTips()
@@ -475,12 +432,6 @@ async function handleGenerate() {
 const handleGenerateDebounced = createDebouncedHandler(() => {
   void handleGenerate()
 }, 300)
-
-function handleHistoryClick(item: HistoryCardItem) {
-  uni.navigateTo({
-    url: `/pages/report/index?quiz_id=${encodeURIComponent(item.quizId)}`,
-  })
-}
 </script>
 
 <template>
@@ -611,29 +562,6 @@ function handleHistoryClick(item: HistoryCardItem) {
           </template>
         </view>
         <!-- #endif -->
-      </view>
-
-      <!-- 最近闯关（登录态服务端 / 游客态本地缓存） -->
-      <view v-if="historyList.length > 0" class="history-section">
-        <text class="section-title">最近闯关</text>
-        <view class="history-grid">
-          <view
-            v-for="item in historyList"
-            :key="item.quizId"
-            class="history-card"
-            @click="handleHistoryClick(item)"
-          >
-            <view class="history-card__head">
-              <view class="history-card__badge">
-                <text>✓</text>
-              </view>
-              <text class="history-card__title">{{ item.title }}</text>
-            </view>
-            <text class="history-card__meta">
-              正确率 {{ item.accuracy }}% · {{ item.questionCount }} 题
-            </text>
-          </view>
-        </view>
       </view>
 
       <!-- 学习小贴士 -->
@@ -886,68 +814,6 @@ function handleHistoryClick(item: HistoryCardItem) {
   font-size: 30rpx;
   font-weight: 700;
   color: var(--color-text);
-}
-
-.history-section {
-  margin-bottom: 28rpx;
-}
-
-.history-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-
-.history-card {
-  width: calc(50% - 10rpx);
-  margin-bottom: 20rpx;
-  padding: 20rpx;
-  box-sizing: border-box;
-  border-radius: var(--radius-sm);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.history-card__head {
-  display: flex;
-  align-items: flex-start;
-  margin-bottom: 14rpx;
-}
-
-.history-card__badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 32rpx;
-  height: 32rpx;
-  margin-top: 4rpx;
-  margin-right: 8rpx;
-  border-radius: 50%;
-  border: 2rpx solid var(--color-primary-soft-border);
-  background-color: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: 20rpx;
-  font-weight: 700;
-}
-
-.history-card__title {
-  flex: 1;
-  font-size: 26rpx;
-  font-weight: 700;
-  line-height: 1.4;
-  color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.history-card__meta {
-  font-size: 22rpx;
-  color: var(--color-text-tertiary);
 }
 
 .tips-section {

@@ -305,7 +305,7 @@ async def test_create_task_doc_id_rejected_without_task_row(
 
     assert response.status_code == 400
     assert response.json()["code"] == 4001
-    assert response.json()["message"] == "知识库出题功能暂未开放，请稍后重试"
+    assert response.json()["message"] == "使用知识库出题需要先登录"
     assert llm_called is False
     rows = (await db_session.execute(select(QuizTask))).scalars().all()
     assert rows == []

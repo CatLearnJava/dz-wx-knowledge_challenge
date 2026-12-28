@@ -44,7 +44,11 @@ class QuizGenerateRequest(BaseModel):
         default="mixed", description="难度"
     )
     doc_id: str | None = Field(
-        default=None, description="可选，指定基于某篇知识库文档出题"
+        default=None, description="可选，指定基于某篇知识库文档出题（需登录且文档 ready）"
+    )
+    use_web_search: bool = Field(
+        default=False,
+        description="仅在 doc_id 非空时生效：知识库为主，是否额外调用联网搜索作为补充",
     )
     generate_images: bool = Field(
         default=False, description="是否为每道题目生成配图"

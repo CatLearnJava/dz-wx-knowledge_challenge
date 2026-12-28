@@ -14,6 +14,7 @@ from app.modules.auth.router import (
     router as auth_router,
 )
 from app.modules.history.router import router as history_router
+from app.modules.knowledge.router import router as knowledge_router
 from app.modules.prompt.router import router as prompt_router
 from app.modules.quiz.router import router as quiz_router
 from app.modules.report.router import router as report_router
@@ -27,5 +28,6 @@ api_router.include_router(auth_router)
 api_router.include_router(admin_auth_router)
 api_router.include_router(user_router)
 api_router.include_router(history_router)
+api_router.include_router(knowledge_router)
 api_router.include_router(admin_router)
 api_router.include_router(prompt_router)

@@ -410,7 +410,7 @@ async def test_generate_doc_id_rejected(client, db_session, monkeypatch):
         response,
         status_code=400,
         code=4001,
-        message="知识库出题功能暂未开放，请稍后重试",
+        message="使用知识库出题需要先登录",
     )
     assert llm_called is False
 
