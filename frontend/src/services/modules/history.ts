@@ -16,6 +16,8 @@ export interface ServerHistoryItem {
   accuracy: number
   question_count: number
   created_at: string
+  /** 出题来源：web 联网搜索 / knowledge 知识库 / knowledge_web 知识库+联网 */
+  source_type: string
 }
 
 export interface ServerHistoryList {
@@ -34,6 +36,18 @@ export interface ServerQuizDetail {
   answer_records: AnswerRecord[]
   report: ReportGenerateResponse
   created_at: string
+  /** 出题来源与知识库文档信息，供“再来一组”复原出题方式 */
+  source_type: string
+  doc_id: string | null
+  doc_file_name: string | null
+  use_web_search: boolean
+}
+
+/** 出题来源中文标签，未知类型回退为联网搜索 */
+export function getQuizSourceLabel(sourceType?: string | null): string {
+  if (sourceType === 'knowledge') return '知识库'
+  if (sourceType === 'knowledge_web') return '知识库+联网'
+  return '联网搜索'
 }
 
 export function getQuizHistory(

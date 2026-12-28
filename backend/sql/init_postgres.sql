@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS quiz_sessions (
     title          VARCHAR(255) NOT NULL,
     summary        TEXT         NULL,
     user_input     TEXT         NULL,
+    source_type    VARCHAR(20)  NOT NULL DEFAULT 'web',
+    doc_id         VARCHAR(64)  NULL,
+    doc_file_name  VARCHAR(255) NULL,
+    use_web_search BOOLEAN      NOT NULL DEFAULT FALSE,
     questions_json JSONB        NOT NULL,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
     CONSTRAINT uk_quiz_sessions_quiz_id UNIQUE (quiz_id),
@@ -79,6 +83,20 @@ CREATE TABLE IF NOT EXISTS quiz_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_quiz_sessions_user_id    ON quiz_sessions (user_id);
 CREATE INDEX IF NOT EXISTS idx_quiz_sessions_created_at ON quiz_sessions (created_at);
+
+-- 已有环境升级(可重复执行): quiz_sessions 补出题来源、知识库文档信息与联网补充标记
+ALTER TABLE quiz_sessions ADD COLUMN IF NOT EXISTS source_type VARCHAR(20);
+ALTER TABLE quiz_sessions ADD COLUMN IF NOT EXISTS doc_id VARCHAR(64);
+ALTER TABLE quiz_sessions ADD COLUMN IF NOT EXISTS doc_file_name VARCHAR(255);
+ALTER TABLE quiz_sessions ADD COLUMN IF NOT EXISTS use_web_search BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE quiz_sessions
+SET source_type = CASE
+    WHEN user_input LIKE '请基于我上传的知识库文档《%' THEN 'knowledge'
+    ELSE 'web'
+END
+WHERE source_type IS NULL;
+ALTER TABLE quiz_sessions ALTER COLUMN source_type SET DEFAULT 'web';
+ALTER TABLE quiz_sessions ALTER COLUMN source_type SET NOT NULL;
 
 -- 3.3 答题记录表
 CREATE TABLE IF NOT EXISTS answer_records (

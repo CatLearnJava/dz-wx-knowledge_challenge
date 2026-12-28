@@ -112,6 +112,8 @@ def build_retrieval_query(
         stem = re.sub(r"\.[A-Za-z0-9]+$", "", file_name)
         if stem and stem != file_name:
             residual = residual.replace(stem, "")
+    # 模板句里的书名号文档名可能来自旧缓存/临时文件名，统一剔除后再判断是否泛化提问
+    residual = re.sub(r"《[^》]*》", "", residual)
     for token in _GENERIC_TOKENS:
         residual = residual.replace(token, "")
     residual = _PUNCTUATION_RE.sub("", residual).strip()

@@ -14,6 +14,8 @@ class QuizHistoryItem(BaseModel):
     title: str
     accuracy: float
     question_count: int
+    # 出题来源：web(联网搜索) / knowledge(知识库) / knowledge_web(知识库+联网)
+    source_type: str
     created_at: str
 
 
@@ -33,6 +35,11 @@ class QuizDetailResponse(BaseModel):
     title: str
     summary: str
     user_input: str | None = None
+    # 出题来源与知识库文档信息，供“再来一组”按原来源复用（尤其 doc_id 知识库出题）
+    source_type: str = "web"
+    doc_id: str | None = None
+    doc_file_name: str | None = None
+    use_web_search: bool = False
     questions: list[dict[str, Any]]
     answer_records: list[dict[str, Any]]
     report: dict[str, Any]

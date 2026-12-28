@@ -70,6 +70,13 @@ def _validate_quiz_request(req: QuizGenerateRequest) -> None:
         raise ContentFilterError("输入内容包含不当内容，请修改后重试")
 
 
+def _resolve_source_type(doc_id: str | None, use_web_search: bool) -> str:
+    """根据是否知识库出题及是否联网补充，得到历史展示与“再来一组”所需的来源类型。"""
+    if doc_id is not None:
+        return "knowledge_web" if use_web_search else "knowledge"
+    return "web"
+
+
 async def _validate_doc_for_quiz(
     session: AsyncSession,
     req: QuizGenerateRequest,
@@ -291,6 +298,10 @@ async def handle_quiz_generate(
                 summary=quiz_output.summary,
                 user_input=req.user_input,
                 questions_json=[q.model_dump() for q in quiz_output.questions],
+                source_type=_resolve_source_type(req.doc_id, req.use_web_search),
+                doc_id=doc.doc_id if doc is not None else None,
+                doc_file_name=doc.file_name if doc is not None else None,
+                use_web_search=bool(req.use_web_search and req.doc_id is not None),
             )
         except Exception as exc:
             await session.rollback()
@@ -612,6 +623,10 @@ async def _execute_quiz_task(
                     summary=quiz_output.summary,
                     user_input=req.user_input,
                     questions_json=[q.model_dump() for q in quiz_output.questions],
+                    source_type=_resolve_source_type(req.doc_id, req.use_web_search),
+                    doc_id=doc.doc_id if doc is not None else None,
+                    doc_file_name=doc.file_name if doc is not None else None,
+                    use_web_search=bool(req.use_web_search and req.doc_id is not None),
                 )
             except Exception as exc:
                 await session.rollback()

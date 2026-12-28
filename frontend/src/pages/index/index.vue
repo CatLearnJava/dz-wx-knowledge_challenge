@@ -238,6 +238,7 @@ function enterQuizPage(quizData: QuizGenerateResponse, task: ActiveQuizTask) {
       userInput: task.userInput,
       questionCount: task.questionCount,
       difficulty: task.difficulty,
+      sourceType: 'web',
     }),
   )
   uni.removeStorageSync(ANSWER_RECORDS_KEY)

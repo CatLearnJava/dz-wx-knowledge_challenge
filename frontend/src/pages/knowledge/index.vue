@@ -528,6 +528,10 @@ function enterQuizPage(result: QuizGenerateResponse, task: KnowledgeQuizTask) {
         userInput: task.userInput,
         questionCount: task.questionCount,
         difficulty: task.difficulty,
+        docId: task.docId,
+        docFileName: task.fileName,
+        useWebSearch: task.useWebSearch,
+        sourceType: task.useWebSearch ? 'knowledge_web' : 'knowledge',
       }),
     )
   } catch {

@@ -167,6 +167,16 @@ def test_build_retrieval_query_template_vs_specific():
     assert "python笔记.md" in generic_query
     assert "列表推导式" in generic_query
 
+    # 旧缓存里的临时文件名与真实文档名不一致时，仍应按泛化模板处理
+    stale_template = (
+        "请基于我上传的知识库文档《QrwDCtu0XMJzf6ea650389e2d5985d55cf249ee69d18.md》"
+        "生成一套闯关题"
+    )
+    stale_query = build_retrieval_query(stale_template, "python笔记.md", headings)
+    assert stale_query.startswith("python笔记.md")
+    assert "列表推导式" in stale_query
+    assert "QrwDCtu" not in stale_query
+
     specific = build_retrieval_query("列表推导式和函数的区别", "python笔记.md", headings)
     assert specific == "列表推导式和函数的区别"
 

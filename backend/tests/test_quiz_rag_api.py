@@ -179,6 +179,10 @@ async def test_sync_generate_with_doc_id_uses_rag_only_by_default(
     rows = (await db_session.execute(select(QuizSession))).scalars().all()
     assert len(rows) == 1
     assert rows[0].user_id == user.id
+    assert rows[0].source_type == "knowledge"
+    assert rows[0].doc_id == "doc_ready"
+    assert rows[0].doc_file_name == "python笔记.md"
+    assert rows[0].use_web_search is False
 
 
 async def test_sync_generate_with_doc_id_and_web_supplement(client, db_session, monkeypatch):
@@ -218,6 +222,13 @@ async def test_sync_generate_with_doc_id_and_web_supplement(client, db_session, 
     assert kwargs["rag_context"] == "【资料1｜来源：python笔记.md】知识库内容"
     assert kwargs["search_context"] == "联网补充内容"
     assert kwargs["web_context"] == "联网补充内容"
+
+    session_row = (await db_session.execute(select(QuizSession))).scalar_one()
+    await db_session.refresh(session_row)
+    assert session_row.source_type == "knowledge_web"
+    assert session_row.doc_id == "doc_ready"
+    assert session_row.doc_file_name == "python笔记.md"
+    assert session_row.use_web_search is True
 
 
 async def test_sync_generate_doc_validation_errors(client, db_session, monkeypatch):
@@ -382,6 +393,17 @@ async def test_async_generate_with_doc_id_persists_doc_fields_and_uses_rag(
     await db_session.refresh(task_row)
     assert task_row.doc_id == "doc_ready"
     assert task_row.use_web_search is True
+
+    session_row = (
+        await db_session.execute(
+            select(QuizSession).where(QuizSession.user_id == user.id)
+        )
+    ).scalar_one()
+    await db_session.refresh(session_row)
+    assert session_row.source_type == "knowledge_web"
+    assert session_row.doc_id == "doc_ready"
+    assert session_row.doc_file_name == "python笔记.md"
+    assert session_row.use_web_search is True
 
 
 async def test_async_generate_with_invalid_doc_rejected_without_task_row(

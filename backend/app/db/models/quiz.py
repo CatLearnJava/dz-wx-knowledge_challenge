@@ -43,6 +43,16 @@ class QuizSession(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     user_input: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 出题来源：web(联网搜索) / knowledge(知识库) / knowledge_web(知识库+联网)
+    source_type: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="web"
+    )
+    # 知识库出题时记录文档信息，供历史记录展示来源与“再来一组”复用同一文档
+    doc_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    doc_file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    use_web_search: Mapped[bool] = mapped_column(
+        nullable=False, server_default="false"
+    )
     questions_json: Mapped[list] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

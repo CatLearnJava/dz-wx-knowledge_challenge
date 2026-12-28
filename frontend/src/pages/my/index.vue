@@ -4,7 +4,11 @@ import { storeToRefs } from 'pinia'
 import { onReachBottom, onShow } from '@dcloudio/uni-app'
 import { isLoggedIn } from '../../services/api'
 import { waitForLogin } from '../../services/modules/auth'
-import type { ServerHistoryItem } from '../../services/modules/history'
+import {
+  getQuizSourceLabel,
+  type ServerHistoryItem,
+} from '../../services/modules/history'
+import type { QuizGenerationSettings } from '../../stores/history'
 import { useTheme } from '../../composables/useTheme'
 import { useUserStore } from '../../stores/user'
 import { useHistoryStore } from '../../stores/history'
@@ -18,6 +22,8 @@ interface HistoryCardItem {
   title: string
   accuracy: number
   questionCount: number
+  sourceType: string
+  sourceLabel: string
 }
 
 const { themeId, themeClass, themeOptions, setTheme, applyNativeTheme } = useTheme()
@@ -41,12 +47,17 @@ const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
 
 const historyList = computed<HistoryCardItem[]>(() => {
   if (isLoggedIn.value) return myItems.value.map(mapServerItem)
-  return localItems.value.map((item) => ({
-    quizId: item.quizId,
-    title: item.title,
-    accuracy: item.accuracy,
-    questionCount: item.questionCount,
-  }))
+  return localItems.value.map((item) => {
+    const sourceType = resolveLocalSourceType(item.settings)
+    return {
+      quizId: item.quizId,
+      title: item.title,
+      accuracy: item.accuracy,
+      questionCount: item.questionCount,
+      sourceType,
+      sourceLabel: getQuizSourceLabel(sourceType),
+    }
+  })
 })
 
 const hasMore = computed(() => isLoggedIn.value && storeHasMore.value)
@@ -70,12 +81,24 @@ const stats = computed(() => {
   return { quizCount, correctTotal, avgAccuracy }
 })
 
+function resolveLocalSourceType(settings?: QuizGenerationSettings): string {
+  if (settings?.sourceType) return settings.sourceType
+  if (settings?.docId) return settings.useWebSearch ? 'knowledge_web' : 'knowledge'
+  if (settings?.userInput?.startsWith('请基于我上传的知识库文档《')) {
+    return 'knowledge'
+  }
+  return 'web'
+}
+
 function mapServerItem(item: ServerHistoryItem): HistoryCardItem {
+  const sourceType = item.source_type || 'web'
   return {
     quizId: item.quiz_id,
     title: item.title,
     accuracy: Math.round(item.accuracy),
     questionCount: item.question_count,
+    sourceType,
+    sourceLabel: getQuizSourceLabel(sourceType),
   }
 }
 
@@ -330,7 +353,15 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
                 {{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
               </text>
             </view>
-            <text class="record-card__arrow">›</text>
+            <view class="record-card__side">
+              <text class="record-card__arrow">›</text>
+              <text
+                class="record-card__source"
+                :class="`record-card__source--${item.sourceType}`"
+              >
+                {{ item.sourceLabel }}
+              </text>
+            </view>
           </view>
           <view
             v-if="hasMore"
@@ -615,7 +646,7 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
 
 .record-card {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   padding: 24rpx;
   border-radius: var(--radius-card);
@@ -626,6 +657,7 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
 
 .record-card__main {
   flex: 1;
+  min-width: 0;
   margin-right: 16rpx;
 }
 
@@ -647,10 +679,39 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   color: var(--color-text-tertiary);
 }
 
+.record-card__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 12rpx;
+}
+
 .record-card__arrow {
   font-size: 32rpx;
   line-height: 1;
   color: var(--color-text-tertiary);
+}
+
+.record-card__source {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  line-height: 1.6;
+  color: var(--color-text-secondary, #666);
+  background-color: var(--color-surface-soft, rgba(127, 127, 127, 0.12));
+  white-space: nowrap;
+}
+
+.record-card__source--knowledge {
+  color: #1677ff;
+  background-color: rgba(22, 119, 255, 0.12);
+}
+
+.record-card__source--knowledge_web {
+  color: #7a3ff2;
+  background-color: rgba(122, 63, 242, 0.12);
 }
 
 .load-more {
