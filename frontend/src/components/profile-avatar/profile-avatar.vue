@@ -211,10 +211,10 @@ function handleAvatarActionSelect(event: { index: number }) {
 
 .avatar-preview__stage {
   position: absolute;
-  top: calc(var(--status-bar-height) + 140rpx);
-  right: 32rpx;
-  bottom: calc(120rpx + env(safe-area-inset-bottom));
-  left: 32rpx;
+  top: calc(var(--status-bar-height) + 112rpx);
+  right: 0;
+  bottom: calc(48rpx + env(safe-area-inset-bottom));
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
