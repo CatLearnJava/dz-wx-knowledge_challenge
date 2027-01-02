@@ -131,9 +131,12 @@ export function useAvatarUpload() {
     avatarPreviewVisible.value = true
   }
 
-  function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
+  function handleChooseAvatar(event: {
+    detail?: { avatarUrl?: string }
+    avatarUrl?: string
+  }) {
     if (!isLoggedIn.value) return
-    const avatarUrl = event?.detail?.avatarUrl
+    const avatarUrl = event?.detail?.avatarUrl || event?.avatarUrl
     avatarActionVisible.value = false
     if (!avatarUrl) return
     void saveAvatar(avatarUrl)

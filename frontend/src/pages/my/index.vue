@@ -120,14 +120,18 @@ function handleRecordClick(item: HistoryCardItem) {
             :item="item"
             @select="handleRecordClick"
           />
-          <view
+          <wd-button
             v-if="hasMore"
-            class="load-more"
-            :class="{ 'is-loading': loadingHistory }"
+            type="primary"
+            plain
+            round
+            block
+            :loading="loadingHistory"
+            custom-class="load-more-btn"
             @click="handleLoadMore"
           >
-            <text>{{ loadingHistory ? '加载中...' : '加载更多' }}</text>
-          </view>
+            {{ loadingHistory ? '加载中...' : '加载更多' }}
+          </wd-button>
         </view>
       </view>
     </view>
@@ -230,17 +234,8 @@ function handleRecordClick(item: HistoryCardItem) {
   gap: 16rpx;
 }
 
-.load-more {
-  padding: 20rpx 0;
-  border-radius: var(--radius-card);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  text-align: center;
-  font-size: 26rpx;
-  color: var(--color-primary);
-}
-
-.load-more.is-loading {
-  opacity: 0.6;
+:deep(.load-more-btn) {
+  width: 100%;
+  margin-top: 0;
 }
 </style>

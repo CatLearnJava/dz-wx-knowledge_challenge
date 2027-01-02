@@ -24,23 +24,28 @@ const fallbackText = computed(() => {
   const nickname = userInfo.value.nickname || '学习者'
   return nickname.slice(0, 1) || '学'
 })
+
+const avatarSheetActions = [{ name: '拍照' }, { name: '从手机相册选择' }]
+
+function handleAvatarActionSelect(event: { index: number }) {
+  closeAvatarActions()
+  if (event.index === 0) handleTakePhoto()
+  else if (event.index === 1) handleChooseFromAlbum()
+}
 </script>
 
 <template>
   <view class="profile-avatar">
-    <view
-      class="profile-avatar__circle"
-      :class="{ 'is-previewable': Boolean(userInfo.avatar_url) }"
+    <wd-avatar
+      :src="userInfo.avatar_url"
+      :text="userInfo.avatar_url ? '' : fallbackText"
+      size="140rpx"
+      shape="round"
+      bg-color="var(--color-primary-soft)"
+      color="var(--color-primary)"
+      custom-class="profile-avatar__circle"
       @click="handlePreviewAvatar"
-    >
-      <image
-        v-if="userInfo.avatar_url"
-        class="profile-avatar__img"
-        :src="userInfo.avatar_url"
-        mode="aspectFill"
-      />
-      <text v-else class="profile-avatar__text">{{ fallbackText }}</text>
-    </view>
+    />
 
     <text v-if="isLoggedIn" class="profile-avatar__tip">
       点击头像可预览/更换 · 支持 JPG/PNG/WEBP，最大 5MB
@@ -75,37 +80,28 @@ const fallbackText = computed(() => {
       />
     </view>
 
-    <!-- 头像更换操作面板：拍照 / 相册 / 微信头像 -->
-    <view
-      v-if="avatarActionVisible"
-      class="avatar-actions-mask"
-      @touchmove.stop.prevent
-      @click="closeAvatarActions"
+    <!-- 头像更换操作面板：拍照 / 相册 / 微信头像（wot-design-uni wd-action-sheet） -->
+    <wd-action-sheet
+      v-model="avatarActionVisible"
+      :actions="avatarSheetActions"
+      cancel-text="取消"
+      :z-index="3000"
+      @select="handleAvatarActionSelect"
+      @cancel="closeAvatarActions"
     >
-      <view class="avatar-actions-sheet" @click.stop>
-        <view class="avatar-actions-sheet__group">
-          <view class="avatar-actions-sheet__item" @click="handleTakePhoto">
-            <text>拍照</text>
-          </view>
-          <view class="avatar-actions-sheet__item" @click="handleChooseFromAlbum">
-            <text>从手机相册选择</text>
-          </view>
-          <!-- #ifdef MP-WEIXIN -->
-          <button
-            class="avatar-actions-sheet__item avatar-actions-sheet__btn"
-            open-type="chooseAvatar"
-            :disabled="savingAvatar"
-            @chooseavatar="handleChooseAvatar"
-          >
-            <text>使用微信头像</text>
-          </button>
-          <!-- #endif -->
-        </view>
-        <view class="avatar-actions-sheet__cancel" @click="closeAvatarActions">
-          <text>取消</text>
-        </view>
-      </view>
-    </view>
+      <!-- #ifdef MP-WEIXIN -->
+      <wd-button
+        custom-class="avatar-actions-sheet__wechat-btn"
+        type="text"
+        block
+        open-type="chooseAvatar"
+        :disabled="savingAvatar"
+        @chooseavatar="handleChooseAvatar"
+      >
+        使用微信头像
+      </wd-button>
+      <!-- #endif -->
+    </wd-action-sheet>
   </view>
 </template>
 
@@ -116,33 +112,11 @@ const fallbackText = computed(() => {
   align-items: center;
 }
 
-.profile-avatar__circle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 140rpx;
-  height: 140rpx;
+.profile-avatar :deep(.profile-avatar__circle) {
   margin-bottom: 18rpx;
-  border-radius: 50%;
   border: 4rpx solid var(--color-surface);
-  background-color: var(--color-primary-soft);
   box-shadow: var(--shadow-card);
-  overflow: hidden;
-}
-
-.profile-avatar__circle.is-previewable {
   cursor: pointer;
-}
-
-.profile-avatar__img {
-  width: 100%;
-  height: 100%;
-}
-
-.profile-avatar__text {
-  font-size: 52rpx;
-  font-weight: 700;
-  color: var(--color-primary);
 }
 
 .profile-avatar__tip {
@@ -210,70 +184,18 @@ const fallbackText = computed(() => {
   height: 100%;
 }
 
-.avatar-actions-mask {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 3000;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  background-color: rgba(0, 0, 0, 0.45);
-}
-
-.avatar-actions-sheet {
-  padding: 0 16rpx calc(16rpx + env(safe-area-inset-bottom));
-}
-
-.avatar-actions-sheet__group {
-  overflow: hidden;
-  border-radius: 24rpx;
-  background-color: var(--color-surface);
-}
-
-.avatar-actions-sheet__item {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 104rpx;
-  border-bottom: 1rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  color: var(--color-text);
-  font-size: 32rpx;
-}
-
-.avatar-actions-sheet__item:last-child {
-  border-bottom: none;
-}
-
-.avatar-actions-sheet__btn {
+:deep(.avatar-actions-sheet__wechat-btn) {
   width: 100%;
+  height: 50px;
   margin: 0;
-  padding: 0;
-  line-height: normal;
   border-radius: 0;
-}
-
-.avatar-actions-sheet__btn::after {
-  border: none;
-}
-
-.avatar-actions-sheet__btn[disabled] {
-  opacity: 0.6;
-}
-
-.avatar-actions-sheet__cancel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 104rpx;
-  margin-top: 12rpx;
-  border-radius: 24rpx;
   background-color: var(--color-surface);
   color: var(--color-text);
-  font-size: 32rpx;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+:deep(.avatar-actions-sheet__wechat-btn::after) {
+  border: none;
 }
 </style>

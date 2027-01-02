@@ -79,15 +79,18 @@ async function handleSave() {
         @confirm="handleSave"
       />
       <view class="nickname-editor__actions">
-        <view class="nickname-editor__action" @click="handleSave">
-          <text>{{ saving ? '保存中...' : '保存' }}</text>
-        </view>
-        <view
-          class="nickname-editor__action nickname-editor__action--cancel"
-          @click="cancelEdit"
+        <wd-button
+          type="primary"
+          size="small"
+          round
+          :loading="saving"
+          @click="handleSave"
         >
-          <text>取消</text>
-        </view>
+          {{ saving ? '保存中...' : '保存' }}
+        </wd-button>
+        <wd-button type="info" plain size="small" round @click="cancelEdit">
+          取消
+        </wd-button>
       </view>
     </view>
     <view
@@ -135,20 +138,6 @@ async function handleSave() {
   display: flex;
   gap: 16rpx;
   margin-top: 12rpx;
-}
-
-.nickname-editor__action {
-  padding: 10rpx 28rpx;
-  border-radius: var(--radius-pill);
-  background: var(--color-primary-gradient);
-  color: var(--color-on-primary);
-  font-size: 24rpx;
-}
-
-.nickname-editor__action--cancel {
-  background: var(--color-surface-muted);
-  color: var(--color-text-secondary);
-  border: 2rpx solid var(--color-border);
 }
 
 .nickname-editor__name-row {
