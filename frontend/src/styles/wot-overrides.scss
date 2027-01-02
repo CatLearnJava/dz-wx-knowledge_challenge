@@ -245,6 +245,83 @@
   white-space: normal;
 }
 
+// 闯关页：进度条 / 选项提交按钮 / 翻页按钮 / 空态 / 游客标签
+.quiz-progress__bar.wd-progress.wd-progress {
+  padding: 0;
+  height: 12rpx;
+}
+
+.quiz-progress__bar.wd-progress .wd-progress__outer {
+  height: 12rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface-muted);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.quiz-progress__bar.wd-progress .wd-progress__inner {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-gradient);
+}
+
+.quiz-submit-btn.wd-button.wd-button.wd-button {
+  margin-top: 28rpx;
+  height: 92rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.quiz-action-btn.wd-button.wd-button.wd-button {
+  flex: 1;
+  height: 92rpx;
+  border-radius: var(--radius-pill);
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.quiz-action-btn--secondary.wd-button.wd-button.wd-button {
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.quiz-action-btn--next.wd-button.wd-button.wd-button {
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.quiz-empty-tip.wd-status-tip.wd-status-tip {
+  padding: 96rpx 32rpx;
+}
+
+.quiz-empty-btn.wd-button.wd-button.wd-button {
+  width: 320rpx;
+  height: 92rpx;
+  margin-top: 32rpx;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-button);
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.quiz-guest-tag.wd-tag.wd-tag {
+  height: 52rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 48rpx;
+}
+
 // 昵称输入框
 .nickname-editor__input.wd-input.wd-input {
   width: 420rpx;

@@ -20,9 +20,12 @@ const percent = computed(() => {
       <text class="quiz-progress__head-num">第 {{ current }} / {{ total }} 题</text>
       <slot name="right" />
     </view>
-    <view class="quiz-progress__track">
-      <view class="quiz-progress__fill" :style="{ width: `${percent}%` }" />
-    </view>
+    <wd-progress
+      :percentage="percent"
+      :duration="0"
+      hide-text
+      custom-class="quiz-progress__bar"
+    />
     <view class="quiz-progress__meta">
       <text>第 {{ current }} 题 / 共 {{ total }} 题</text>
       <text>答对 {{ correct }} 题</text>
@@ -46,21 +49,6 @@ const percent = computed(() => {
   font-size: 26rpx;
   font-weight: 600;
   color: var(--color-text-secondary);
-}
-
-.quiz-progress__track {
-  height: 12rpx;
-  border-radius: var(--radius-pill);
-  background-color: var(--color-surface-muted);
-  border: 2rpx solid var(--color-border);
-  overflow: hidden;
-}
-
-.quiz-progress__fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--color-primary-gradient);
-  transition: width 0.2s ease;
 }
 
 .quiz-progress__meta {
