@@ -89,11 +89,13 @@ function handleAvatarActionSelect(event: { index: number }) {
           </view>
         </view>
       </view>
-      <image
-        class="avatar-preview__img"
-        :src="userInfo.avatar_url"
-        mode="aspectFit"
-      />
+      <view class="avatar-preview__stage">
+        <image
+          class="avatar-preview__img"
+          :src="userInfo.avatar_url"
+          mode="aspectFit"
+        />
+      </view>
     </view>
 
     <!-- 头像更换操作面板：拍照 / 相册 / 微信头像（wot-design-uni wd-action-sheet） -->
@@ -205,6 +207,17 @@ function handleAvatarActionSelect(event: { index: number }) {
   height: 8rpx;
   border-radius: 50%;
   background-color: #fff;
+}
+
+.avatar-preview__stage {
+  position: absolute;
+  top: calc(var(--status-bar-height) + 140rpx);
+  right: 32rpx;
+  bottom: calc(120rpx + env(safe-area-inset-bottom));
+  left: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .avatar-preview__img {
