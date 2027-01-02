@@ -54,7 +54,7 @@ const sourceBgColor = computed(() => {
 
 <style lang="scss" scoped>
 :deep(.record-card) {
-  padding: 24rpx;
+  padding: 36rpx 24rpx;
   margin: 0;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);

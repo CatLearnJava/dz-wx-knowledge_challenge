@@ -53,8 +53,8 @@ function handleThemeChange(value: string | number | boolean) {
 
 <style lang="scss" scoped>
 :deep(.theme-card) {
-  padding: 24rpx;
-  margin-bottom: 28rpx;
+  padding: 32rpx 28rpx 36rpx;
+  margin-bottom: 32rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
@@ -71,7 +71,7 @@ function handleThemeChange(value: string | number | boolean) {
 
 .theme-card__title {
   display: block;
-  margin-bottom: 20rpx;
+  margin-bottom: 24rpx;
   font-size: 28rpx;
   font-weight: 700;
   color: var(--color-text);
@@ -87,7 +87,7 @@ function handleThemeChange(value: string | number | boolean) {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16rpx 12rpx;
+  padding: 24rpx 14rpx;
   border-radius: var(--radius-sm);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);

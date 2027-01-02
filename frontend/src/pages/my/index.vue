@@ -164,8 +164,8 @@ function handleRecordClick(item: HistoryCardItem) {
 }
 
 :deep(.stats-card) {
-  padding: 28rpx 12rpx;
-  margin: 0 0 20rpx;
+  padding: 36rpx 16rpx;
+  margin: 0 0 24rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
@@ -200,8 +200,8 @@ function handleRecordClick(item: HistoryCardItem) {
 }
 
 :deep(.xp-card) {
-  padding: 24rpx;
-  margin: 0 0 20rpx;
+  padding: 32rpx;
+  margin: 0 0 24rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
