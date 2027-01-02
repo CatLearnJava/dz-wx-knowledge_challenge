@@ -46,6 +46,9 @@ class QuizTask(Base):
     use_web_search: Mapped[bool] = mapped_column(
         nullable=False, server_default="false"
     )
+    generate_images: Mapped[bool] = mapped_column(
+        nullable=False, server_default="false"
+    )
     result_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)

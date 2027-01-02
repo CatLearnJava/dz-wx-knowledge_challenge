@@ -346,7 +346,7 @@ async def test_generate_save_failure_still_returns_success(
     assert rows == []
 
 
-async def test_generate_images_true_still_returns_no_images(
+async def test_generate_images_true_guest_returns_login_notice(
     client, db_session, monkeypatch
 ):
     output = make_quiz_output()
@@ -363,7 +363,7 @@ async def test_generate_images_true_still_returns_no_images(
 
     assert response.status_code == 200
     data = response.json()["data"]
-    assert data["image_notice"] is None
+    assert data["image_notice"] == "登录后才能使用生成图片功能，本次出题未生成配图"
     assert all(q["image_url"] is None for q in data["questions"])
 
 

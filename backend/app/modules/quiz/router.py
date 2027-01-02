@@ -36,6 +36,8 @@ def _get_client_ip(request: Request) -> str:
         "仅当 `use_web_search=true` 时额外调用联网搜索作为补充；\n"
         "- 触发频率限制（登录用户按 ID、游客按 IP，默认每分钟 10 次）：HTTP 429 / code 4290；\n"
         "- 携带合法小程序用户 token（`aud=miniapp`）时落库 `quiz_sessions`，否则按游客处理不落库；\n"
+        "- `generate_images=true` 且已登录时，为每道题生成 AI 配图（受每日生图额度限制）；"
+        "未登录/额度不足/生图失败不影响出题，通过 `image_notice` 提示；\n"
         "- 请求参数校验失败：HTTP 422 / code 4220；LLM 调用或解析失败：HTTP 500 / code 5001。"
     ),
 )
@@ -68,6 +70,8 @@ async def quiz_generate(
         "  同一用户相同 key 的重复请求返回已有 `task_id`；同一 key 携带不同出题参数返回 HTTP 409 / code 4090；\n"
         "- 登录用户同参数的进行中任务会直接复用原 `task_id`，不重复创建；\n"
         "- 触发频率限制（登录用户按 ID、游客按 IP，默认每分钟 10 次）或进行中任务达到上限：HTTP 429 / code 4290；\n"
+        "- `generate_images=true` 且已登录时，题目生成后继续为题目生成 AI 配图（进度提示「AI 正在为题目生成配图」）；"
+        "未登录/额度不足/生图失败不影响出题，通过 `image_notice` 提示；\n"
         "- 请求参数校验失败：HTTP 422 / code 4220。"
     ),
 )

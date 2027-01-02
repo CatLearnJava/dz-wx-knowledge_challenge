@@ -23,6 +23,7 @@ from app.core.logging import get_logger
 from app.db.models import KbDocument, QuizTask
 from app.db.session import AsyncSessionLocal
 from app.llm.errors import LLMProviderError, LLMProviderResponseParseError
+from app.modules.image import service as image_service
 from app.modules.knowledge import service as knowledge_service
 from app.modules.knowledge.retrieval import fetch_rag_context
 from app.modules.quiz import repository, task_repository
@@ -52,6 +53,7 @@ _RAG_PROGRESS_MESSAGE = "AI 正在检索知识库资料"
 _RAG_WEB_PROGRESS_MESSAGE = "AI 正在联网补充资料"
 _GENERATE_PROGRESS_MESSAGE = "AI 正在生成题目"
 _LLM_RETRY_PROGRESS_MESSAGE = "模型出题响应异常，正在重试"
+_IMAGE_PROGRESS_MESSAGE = "AI 正在为题目生成配图"
 
 _task_progress: dict[str, str] = {}
 
@@ -195,7 +197,38 @@ def _is_same_task_request(task: QuizTask, req: QuizGenerateRequest) -> bool:
         and task.difficulty == req.difficulty
         and task.doc_id == req.doc_id
         and bool(task.use_web_search) == bool(req.use_web_search)
+        and bool(task.generate_images) == bool(req.generate_images)
     )
+
+
+async def _maybe_generate_images(
+    quiz_output: QuizOutput,
+    quiz_id: str,
+    user_id: int | None,
+    generate_images: bool,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> str | None:
+    """按需为题目生成配图并写回 question.image_url，返回 image_notice。
+
+    生图失败绝不影响出题主流程：任何异常都会被捕获并记录日志，题目正常返回（不带图片）。
+    """
+    if not generate_images:
+        return None
+    try:
+        image_map, notice = await image_service.generate_images_for_quiz(
+            quiz_output.questions,
+            user_id,
+            quiz_id,
+            session_factory=session_factory or AsyncSessionLocal,
+        )
+        for question in quiz_output.questions:
+            if question.id in image_map:
+                question.image_url = image_map[question.id]
+        return notice
+    except Exception as exc:
+        logger.error("题目配图生成异常：quiz_id=%s error=%s", quiz_id, exc)
+        return None
 
 
 async def _generate_quiz_with_retry(
@@ -284,8 +317,10 @@ async def handle_quiz_generate(
 
     quiz_id = f"quiz_{uuid.uuid4().hex[:12]}"
 
-    # 本片不做题目配图：image_notice 恒为 None（generate_images=true 也不生图、不报错）
-    image_notice = None
+    # 按需为题目生成配图（不影响出题主流程）
+    image_notice = await _maybe_generate_images(
+        quiz_output, quiz_id, user_id, req.generate_images
+    )
 
     # 仅登录态落库；落库失败保持源语义：记录日志但不影响出题响应
     if user_id is not None:
@@ -372,6 +407,7 @@ async def create_quiz_task(
             difficulty=req.difficulty,
             doc_id=req.doc_id,
             use_web_search=req.use_web_search,
+            generate_images=req.generate_images,
         )
         if active_duplicate is not None:
             reused_task_id = active_duplicate.task_id
@@ -417,6 +453,7 @@ async def create_quiz_task(
             difficulty=req.difficulty,
             doc_id=req.doc_id,
             use_web_search=req.use_web_search,
+            generate_images=req.generate_images,
             idempotency_key=stored_idempotency_key,
         )
     except IntegrityError:
@@ -603,7 +640,17 @@ async def _execute_quiz_task(
         raise QuizGenerationError(_QUIZ_TASK_GENERIC_ERROR_MESSAGE) from exc
 
     quiz_id = f"quiz_{uuid.uuid4().hex[:12]}"
-    image_notice = None
+
+    # 按需为题目生成配图（不影响出题主流程）；配额查询/流水写入使用短生命周期会话
+    if req.generate_images:
+        _set_task_progress(task_id, _IMAGE_PROGRESS_MESSAGE)
+    image_notice = await _maybe_generate_images(
+        quiz_output,
+        quiz_id,
+        user_id,
+        req.generate_images,
+        session_factory=session_factory,
+    )
     result = QuizGenerateResponse(
         quiz_id=quiz_id,
         title=quiz_output.title,

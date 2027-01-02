@@ -76,8 +76,8 @@ class Settings(BaseSettings):
     web_search_extract_item_max_chars: int = Field(default=1500, ge=50)
     # 搜索地区默认值（先只支持国内；设为空则不传 country）
     web_search_default_country: str = Field(default="china")
-    # 异步出题任务总超时（秒，覆盖搜索 + 出题 LLM）
-    quiz_task_timeout_seconds: float = Field(default=180.0, gt=0)
+    # 异步出题任务总超时（秒，覆盖搜索 + 出题 LLM + 题目配图）
+    quiz_task_timeout_seconds: float = Field(default=240.0, gt=0)
     # 出题接口防重与限流（T14）
     # 单个身份（登录用户 ID 或游客 IP）每分钟允许发起的出题请求次数（同步 + 异步共享窗口）
     quiz_generate_rate_limit_per_minute: int = Field(default=10, ge=1)
@@ -116,12 +116,26 @@ class Settings(BaseSettings):
     # 注入出题 Prompt 的知识库上下文最大字符数
     rag_context_max_chars: int = Field(default=3200, ge=100)
 
-    # ---- 腾讯云 COS 对象存储（头像、后续题目配图） ----
+    # ---- 题目 AI 配图（T16，DashScope 千问-文生图 qwen-image） ----
+    dashscope_image_model: str = Field(default="qwen-image-2.0")
+    # 生图专用 API Key（留空时回退 dashscope_api_key）；
+    # 部分 sk-ws- 工作空间 Key 按用途限定权限范围，Embedding 与生图可能需要各自的 Key
+    dashscope_image_api_key: str = Field(default="")
+    # 图像生成使用的原生 DashScope API 地址（与 OpenAI 兼容模式的 dashscope_base_url 不同）；
+    # 留空时自动从 dashscope_base_url 派生（/compatible-mode/v1 -> /api/v1）
+    dashscope_image_base_url: str = Field(default="")
+    image_gen_size: str = Field(default="512*512")
+    # 每个登录用户每天可成功生成的配图张数上限
+    image_gen_daily_limit: int = Field(default=20, ge=1)
+    # 单次批量生图的最大并发数（信号量限流）
+    image_gen_max_concurrency: int = Field(default=5, ge=1)
+
+    # ---- 腾讯云 COS 对象存储（头像、题目配图） ----
     cos_secret_id: str = Field(default="")
     cos_secret_key: str = Field(default="")
     cos_region: str = Field(default="")
     cos_bucket: str = Field(default="")
-    # 题目配图对象前缀（后续生图功能使用）
+    # 题目配图对象前缀
     cos_upload_prefix: str = Field(default="quiz-images/")
     # 用户头像对象前缀
     cos_avatar_prefix: str = Field(default="avatars/")
