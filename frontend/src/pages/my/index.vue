@@ -211,10 +211,14 @@ async function handleSaveNickname() {
 async function saveAvatar(avatarUrl: string) {
   if (savingAvatar.value) return
   savingAvatar.value = true
+  uni.showLoading({ title: '头像上传中...', mask: true })
   try {
-    await userStore.updateProfile({ avatar_url: avatarUrl })
+    // 小程序 chooseAvatar 返回的是临时文件路径，需上传后端转存 COS 得到永久地址
+    await userStore.uploadAvatar({ filePath: avatarUrl })
+    uni.hideLoading()
     uni.showToast({ title: '头像已更新', icon: 'none' })
   } catch (err) {
+    uni.hideLoading()
     uni.showToast({
       title: err instanceof Error ? err.message : '头像更新失败，请稍后重试',
       icon: 'none',

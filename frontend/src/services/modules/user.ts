@@ -6,7 +6,7 @@
  * - getMe() 对齐后端 GET /api/v1/users/me，updateMe() 对齐 PUT /api/v1/users/me。
  */
 
-import { request } from '../api'
+import { request, uploadFile } from '../api'
 import type { UserBrief } from './auth'
 
 export type UserInfo = UserBrief & {
@@ -43,5 +43,21 @@ export function updateMe(payload: UpdateProfilePayload): Promise<UserInfo> {
   return request<UserInfo>('/users/me', {
     method: 'PUT',
     data: { ...payload },
+  })
+}
+
+/**
+ * 何时调用：我的页选择新头像后调用；multipart 字段名固定为 file。
+ * 后端校验并上传 COS 后返回更新后的完整资料（avatar_url 为永久公网地址）。
+ */
+export function uploadAvatar(options: {
+  filePath: string
+  file?: File
+}): Promise<UserInfo> {
+  return uploadFile<UserInfo>('/users/me/avatar', {
+    filePath: options.filePath,
+    file: options.file,
+    name: 'file',
+    timeout: 60000,
   })
 }

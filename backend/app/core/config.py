@@ -116,6 +116,18 @@ class Settings(BaseSettings):
     # 注入出题 Prompt 的知识库上下文最大字符数
     rag_context_max_chars: int = Field(default=3200, ge=100)
 
+    # ---- 腾讯云 COS 对象存储（头像、后续题目配图） ----
+    cos_secret_id: str = Field(default="")
+    cos_secret_key: str = Field(default="")
+    cos_region: str = Field(default="")
+    cos_bucket: str = Field(default="")
+    # 题目配图对象前缀（后续生图功能使用）
+    cos_upload_prefix: str = Field(default="quiz-images/")
+    # 用户头像对象前缀
+    cos_avatar_prefix: str = Field(default="avatars/")
+    # 可选自定义访问域名；留空则使用 COS 默认域名
+    cos_domain: str = Field(default="")
+
     # JWT 签发/解析密钥（与源项目同算法 HS256；生产环境必须替换为强随机值）
     jwt_secret: str = Field(default="change-me-in-production")
     # JWT 有效期（分钟）

@@ -22,6 +22,7 @@ import {
   DEFAULT_USER,
   getMe,
   updateMe,
+  uploadAvatar as uploadAvatarRequest,
   type UpdateProfilePayload,
   type UserInfo,
 } from '../services/modules/user'
@@ -126,6 +127,21 @@ export const useUserStore = defineStore('user', () => {
     return userInfo.value
   }
 
+  /** 上传头像到后端 COS：成功后写入返回的最新资料并刷新一次 /users/me。 */
+  async function uploadAvatar(options: {
+    filePath: string
+    file?: File
+  }): Promise<UserInfo> {
+    const updated = await uploadAvatarRequest(options)
+    setUser(updated)
+    try {
+      await fetchUserInfo()
+    } catch (err) {
+      console.warn('[user-store] 上传头像后刷新用户信息失败', err)
+    }
+    return userInfo.value
+  }
+
   return {
     userInfo,
     initialized,
@@ -135,5 +151,6 @@ export const useUserStore = defineStore('user', () => {
     fetchUserInfo,
     refreshUserInfo,
     updateProfile,
+    uploadAvatar,
   }
 })
