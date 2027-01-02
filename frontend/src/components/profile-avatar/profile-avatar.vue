@@ -25,9 +25,21 @@ const fallbackText = computed(() => {
   return nickname.slice(0, 1) || '学'
 })
 
-const avatarSheetActions = [{ name: '拍照' }, { name: '从手机相册选择' }]
+type AvatarSheetAction = {
+  name: string
+  openType?: 'chooseAvatar'
+}
+
+const avatarSheetActions: AvatarSheetAction[] = [
+  { name: '拍照' },
+  { name: '从手机相册选择' },
+  { name: '使用微信头像', openType: 'chooseAvatar' },
+]
 
 function handleAvatarActionSelect(event: { index: number }) {
+  const action = avatarSheetActions[event.index]
+  // 微信头像依赖原生 button open-type="chooseAvatar" 触发，不能通过点击回调主动调用
+  if (action?.openType) return
   closeAvatarActions()
   if (event.index === 0) handleTakePhoto()
   else if (event.index === 1) handleChooseFromAlbum()
@@ -83,24 +95,23 @@ function handleAvatarActionSelect(event: { index: number }) {
     <!-- 头像更换操作面板：拍照 / 相册 / 微信头像（wot-design-uni wd-action-sheet） -->
     <wd-action-sheet
       v-model="avatarActionVisible"
-      :actions="avatarSheetActions"
       cancel-text="取消"
       :z-index="3000"
-      @select="handleAvatarActionSelect"
       @cancel="closeAvatarActions"
     >
-      <!-- #ifdef MP-WEIXIN -->
       <wd-button
-        custom-class="avatar-actions-sheet__wechat-btn"
+        v-for="(action, index) in avatarSheetActions"
+        :key="action.name"
+        custom-class="avatar-actions-sheet__item"
         type="text"
         block
-        open-type="chooseAvatar"
+        :open-type="action.openType"
         :disabled="savingAvatar"
+        @click="handleAvatarActionSelect({ index })"
         @chooseavatar="handleChooseAvatar"
       >
-        使用微信头像
+        {{ action.name }}
       </wd-button>
-      <!-- #endif -->
     </wd-action-sheet>
   </view>
 </template>
@@ -184,7 +195,7 @@ function handleAvatarActionSelect(event: { index: number }) {
   height: 100%;
 }
 
-:deep(.avatar-actions-sheet__wechat-btn) {
+:deep(.avatar-actions-sheet__item) {
   width: 100%;
   height: 50px;
   margin: 0;
@@ -195,7 +206,11 @@ function handleAvatarActionSelect(event: { index: number }) {
   font-weight: 400;
 }
 
-:deep(.avatar-actions-sheet__wechat-btn::after) {
+:deep(.avatar-actions-sheet__item + .avatar-actions-sheet__item) {
+  border-top: 1rpx solid var(--color-border);
+}
+
+:deep(.avatar-actions-sheet__item::after) {
   border: none;
 }
 </style>
