@@ -309,6 +309,15 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   void saveAvatar(avatarUrl)
 }
 
+function handlePreviewAvatar() {
+  const avatarUrl = userInfo.value.avatar_url
+  if (!avatarUrl) return
+  uni.previewImage({
+    urls: [avatarUrl],
+    current: avatarUrl,
+  })
+}
+
 function handleChooseFromAlbum() {
   if (!isLoggedIn.value || savingAvatar.value) return
   uni.chooseImage({
@@ -340,15 +349,12 @@ function handleChooseFromAlbum() {
 <template>
   <view class="page-root my-page" :class="themeClass">
     <view class="page-container my-content">
-      <!-- 个人资料（登录态可编辑昵称；小程序端支持 chooseAvatar 更换头像） -->
+      <!-- 个人资料（登录态可编辑昵称；点击头像可预览，小程序支持微信头像/相册选择） -->
       <view class="profile">
-        <!-- #ifdef MP-WEIXIN -->
-        <button
-          v-if="isLoggedIn"
-          class="profile__avatar profile__avatar-btn"
-          open-type="chooseAvatar"
-          :disabled="savingAvatar"
-          @chooseavatar="handleChooseAvatar"
+        <view
+          class="profile__avatar"
+          :class="{ 'is-previewable': Boolean(userInfo.avatar_url) }"
+          @click="handlePreviewAvatar"
         >
           <image
             v-if="userInfo.avatar_url"
@@ -357,40 +363,29 @@ function handleChooseFromAlbum() {
             mode="aspectFill"
           />
           <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
-        </button>
-        <view v-else class="profile__avatar">
-          <image
-            v-if="userInfo.avatar_url"
-            class="profile__avatar-img"
-            :src="userInfo.avatar_url"
-            mode="aspectFill"
-          />
-          <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
         </view>
-        <!-- #endif -->
-        <!-- #ifndef MP-WEIXIN -->
-        <view class="profile__avatar">
-          <image
-            v-if="userInfo.avatar_url"
-            class="profile__avatar-img"
-            :src="userInfo.avatar_url"
-            mode="aspectFill"
-          />
-          <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
-        </view>
-        <!-- #endif -->
 
         <view v-if="isLoggedIn" class="profile__avatar-actions">
+          <!-- #ifdef MP-WEIXIN -->
+          <button
+            class="profile__avatar-action profile__avatar-action-btn"
+            open-type="chooseAvatar"
+            :disabled="savingAvatar"
+            @chooseavatar="handleChooseAvatar"
+          >
+            <text>使用微信头像</text>
+          </button>
+          <!-- #endif -->
           <view
             class="profile__avatar-action"
             :class="{ 'is-disabled': savingAvatar }"
             @click="handleChooseFromAlbum"
           >
-            <text>{{ savingAvatar ? '上传中...' : '从相册选择' }}</text>
+            <text>从相册选择</text>
           </view>
         </view>
         <text v-if="isLoggedIn" class="profile__avatar-tip">
-          支持 JPG/PNG/WEBP，最大 5MB
+          点击头像可预览 · 支持 JPG/PNG/WEBP，最大 5MB
         </text>
 
         <view v-if="editingNickname" class="nickname-editor">
@@ -549,20 +544,8 @@ function handleChooseFromAlbum() {
   height: 100%;
 }
 
-.profile__avatar-btn {
-  padding: 0;
-  margin: 0;
-  line-height: normal;
-  border: 4rpx solid var(--color-surface);
-  background-color: var(--color-primary-soft);
-}
-
-.profile__avatar-btn::after {
-  border: none;
-}
-
-.profile__avatar-btn[disabled] {
-  opacity: 0.7;
+.profile__avatar.is-previewable {
+  cursor: pointer;
 }
 
 .profile__avatar-text {
@@ -586,6 +569,19 @@ function handleChooseFromAlbum() {
   color: var(--color-primary);
   font-size: 24rpx;
   font-weight: 600;
+}
+
+.profile__avatar-action-btn {
+  margin: 0;
+  line-height: normal;
+}
+
+.profile__avatar-action-btn::after {
+  border: none;
+}
+
+.profile__avatar-action-btn[disabled] {
+  opacity: 0.6;
 }
 
 .profile__avatar-action.is-disabled {

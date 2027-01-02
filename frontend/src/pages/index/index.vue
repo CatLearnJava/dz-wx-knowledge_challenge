@@ -95,6 +95,15 @@ const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
 const loadingTip = computed(() => LOADING_TIPS[loadingTipIndex.value])
 const loadingText = computed(() => progressMessage.value || loadingTip.value)
 
+function handlePreviewAvatar() {
+  const avatarUrl = userInfo.value.avatar_url
+  if (!avatarUrl) return
+  uni.previewImage({
+    urls: [avatarUrl],
+    current: avatarUrl,
+  })
+}
+
 let tipTimer: ReturnType<typeof setInterval> | null = null
 
 function startLoadingTips() {
@@ -441,7 +450,11 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
       <!-- 顶部问候卡 -->
       <view class="greeting-bar">
         <view class="greeting-bar__left">
-          <view class="avatar">
+          <view
+            class="avatar"
+            :class="{ 'is-previewable': Boolean(userInfo.avatar_url) }"
+            @click="handlePreviewAvatar"
+          >
             <image
               v-if="userInfo.avatar_url"
               class="avatar__img"
@@ -618,6 +631,10 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
 .avatar__img {
   width: 100%;
   height: 100%;
+}
+
+.avatar.is-previewable {
+  cursor: pointer;
 }
 
 .avatar__text {
