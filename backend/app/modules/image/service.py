@@ -2,7 +2,7 @@
 
 负责：
 1. 根据题目内容构建生图 Prompt；
-2. 调用阿里云百炼 qwen-image-2.0 模型同步生成图片（多题并发、信号量限流）；
+2. 调用阿里云百炼 qwen-image-3.5 模型同步生成图片（多题并发、信号量限流）；
 3. 下载生成的临时图片并上传至腾讯云 COS，得到永久可访问 URL；
 4. 应用「每人每天生图次数」限额（image_generation_logs）。
 
@@ -24,6 +24,7 @@ from app.db.session import AsyncSessionLocal
 from app.modules.image import repository as image_repository
 from app.modules.quiz.schemas import Question
 from app.modules.storage.cos import upload_bytes
+from app.prompts.service import prompt_service
 
 logger = get_logger(__name__)
 
@@ -42,14 +43,15 @@ def _derive_image_base_url(dashscope_base_url: str) -> str:
 
 
 def build_image_prompt(question: Question) -> str:
-    """根据题目内容构建生图 Prompt。"""
-    return (
-        f"为一道学习闯关题目生成配图。知识点：{question.knowledge_point}。"
-        f"题目内容：{question.stem}。\n"
-        "要求：画面聚焦题目描述的核心主体（如具体的单词实物、动植物、历史场景、地理风貌等），"
-        "根据内容自行选择最合适的写实摄影或扁平插画风格，构图简洁、主体突出、色彩明快，"
-        "适合作为教学配图；画面中不要出现任何文字、字母、水印或题目答案。"
+    """根据题目内容构建生图 Prompt（模板由 Prompt 工厂统一管理并支持版本化）。"""
+    messages = prompt_service.render_by_prompt_id(
+        "image_generate",
+        {
+            "knowledge_point": question.knowledge_point,
+            "stem": question.stem,
+        },
     )
+    return "\n".join(str(message.content) for message in messages)
 
 
 def _call_image_model_sync(prompt: str) -> str:

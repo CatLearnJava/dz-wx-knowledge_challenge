@@ -117,7 +117,7 @@ class Settings(BaseSettings):
     rag_context_max_chars: int = Field(default=3200, ge=100)
 
     # ---- 题目 AI 配图（T16，DashScope 千问-文生图 qwen-image） ----
-    dashscope_image_model: str = Field(default="qwen-image-2.0")
+    dashscope_image_model: str = Field(default="qwen-image-3.5")
     # 生图专用 API Key（留空时回退 dashscope_api_key）；
     # 部分 sk-ws- 工作空间 Key 按用途限定权限范围，Embedding 与生图可能需要各自的 Key
     dashscope_image_api_key: str = Field(default="")
@@ -126,7 +126,7 @@ class Settings(BaseSettings):
     dashscope_image_base_url: str = Field(default="")
     image_gen_size: str = Field(default="512*512")
     # 每个登录用户每天可成功生成的配图张数上限
-    image_gen_daily_limit: int = Field(default=20, ge=1)
+    image_gen_daily_limit: int = Field(default=10, ge=1)
     # 单次批量生图的最大并发数（信号量限流）
     image_gen_max_concurrency: int = Field(default=5, ge=1)
 

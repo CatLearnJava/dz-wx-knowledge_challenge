@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from app.prompts.base import PromptScenario, PromptTemplate
+from app.prompts.image import IMAGE_GENERATE_PROMPT_V1
 from app.prompts.quiz import (
     QUIZ_GENERATE_PROMPT_V1,
     QUIZ_GENERATE_PROMPT_V2,
@@ -21,6 +22,7 @@ from app.prompts.renderer import extract_prompt_variables
 ACTIVE_PROMPT_VERSIONS: dict[str, str] = {
     "quiz_generate": "v3",
     "report_generate": "v1",
+    "image_generate": "v1",
 }
 
 
@@ -102,6 +104,7 @@ prompt_registry.register(QUIZ_GENERATE_PROMPT_V1)
 prompt_registry.register(QUIZ_GENERATE_PROMPT_V2)
 prompt_registry.register(QUIZ_GENERATE_PROMPT_V3)
 prompt_registry.register(REPORT_GENERATE_PROMPT_V1)
+prompt_registry.register(IMAGE_GENERATE_PROMPT_V1)
 
 
 __all__ = ["ACTIVE_PROMPT_VERSIONS", "PromptRegistry", "prompt_registry"]

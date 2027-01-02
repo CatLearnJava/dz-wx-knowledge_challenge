@@ -21,6 +21,7 @@ class PromptRole(str, Enum):
 class PromptScenario(str, Enum):
     QUIZ_GENERATE = "quiz_generate"
     REPORT_GENERATE = "report_generate"
+    IMAGE_GENERATE = "image_generate"
     RAG_QA = "rag_qa"
 
 
