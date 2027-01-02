@@ -24,32 +24,35 @@ const sourceBgColor = computed(() => {
 </script>
 
 <template>
-  <wd-card custom-class="record-card" @click="emit('select', item)">
-    <view class="record-card__body">
-      <view class="record-card__main">
-        <text class="record-card__title">{{ item.title }}</text>
-        <text class="record-card__meta">
-          <text v-if="item.dateLabel">{{ item.dateLabel }} · </text>{{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
-        </text>
+  <!-- wd-card 未声明 click 事件，点击需绑定在外层 view 上才能覆盖整张卡片（含内边距区域） -->
+  <view class="record-card-wrap" @click="emit('select', item)">
+    <wd-card custom-class="record-card">
+      <view class="record-card__body">
+        <view class="record-card__main">
+          <text class="record-card__title">{{ item.title }}</text>
+          <text class="record-card__meta">
+            <text v-if="item.dateLabel">{{ item.dateLabel }} · </text>{{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
+          </text>
+        </view>
+        <view class="record-card__side">
+          <wd-icon
+            name="arrow-right"
+            size="28rpx"
+            color="var(--color-text-tertiary)"
+            custom-class="record-card__arrow"
+          />
+          <wd-tag
+            round
+            :color="sourceColor"
+            :bg-color="sourceBgColor"
+            custom-class="record-card__source"
+          >
+            {{ item.sourceLabel }}
+          </wd-tag>
+        </view>
       </view>
-      <view class="record-card__side">
-        <wd-icon
-          name="arrow-right"
-          size="28rpx"
-          color="var(--color-text-tertiary)"
-          custom-class="record-card__arrow"
-        />
-        <wd-tag
-          round
-          :color="sourceColor"
-          :bg-color="sourceBgColor"
-          custom-class="record-card__source"
-        >
-          {{ item.sourceLabel }}
-        </wd-tag>
-      </view>
-    </view>
-  </wd-card>
+    </wd-card>
+  </view>
 </template>
 
 <style lang="scss" scoped>
