@@ -44,6 +44,7 @@ function handleAvatarActionSelect(event: { index: number }) {
   if (event.index === 0) handleTakePhoto()
   else if (event.index === 1) handleChooseFromAlbum()
 }
+
 </script>
 
 <template>
@@ -195,22 +196,49 @@ function handleAvatarActionSelect(event: { index: number }) {
   height: 100%;
 }
 
-:deep(.avatar-actions-sheet__item) {
+.profile-avatar :deep(.wd-button.avatar-actions-sheet__item) {
   width: 100%;
-  height: 50px;
+  height: var(--wot-action-sheet-action-height, 48px);
   margin: 0;
+  padding: 0;
   border-radius: 0;
-  background-color: var(--color-surface);
-  color: var(--color-text);
-  font-size: 16px;
-  font-weight: 400;
+  background-color: var(--wot-action-sheet-bg, #fff);
+  color: var(--wot-action-sheet-color, rgba(0, 0, 0, 0.85));
+  font-size: var(--wot-action-sheet-fs, 16px);
+  font-weight: var(--wot-action-sheet-weight, 500);
+  line-height: var(--wot-action-sheet-action-height, 48px);
 }
 
-:deep(.avatar-actions-sheet__item + .avatar-actions-sheet__item) {
-  border-top: 1rpx solid var(--color-border);
+.profile-avatar :deep(.wd-button.avatar-actions-sheet__item .wd-button__text) {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1;
 }
 
-:deep(.avatar-actions-sheet__item::after) {
+.profile-avatar :deep(.wd-button.avatar-actions-sheet__item + .wd-button.avatar-actions-sheet__item) {
+  border-top: 1px solid var(--wot-color-border-light, #e8e8e8);
+}
+
+.profile-avatar :deep(.wd-button.avatar-actions-sheet__item::after) {
   border: none;
+}
+
+.profile-avatar :deep(.wd-button.avatar-actions-sheet__item:not(.is-disabled):active) {
+  background-color: var(--wot-action-sheet-active-color, #f5f5f5);
+}
+
+.profile-avatar :deep(.wd-action-sheet__cancel) {
+  width: 100%;
+  height: var(--wot-action-sheet-action-height, 48px);
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--wot-color-border-light, #e8e8e8);
+  background-color: var(--wot-action-sheet-bg, #fff);
+  color: var(--wot-action-sheet-color, rgba(0, 0, 0, 0.85));
+  font-size: var(--wot-action-sheet-fs, 16px);
+  font-weight: var(--wot-action-sheet-weight, 500);
+  line-height: var(--wot-action-sheet-action-height, 48px);
 }
 </style>
