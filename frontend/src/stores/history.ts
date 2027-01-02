@@ -36,6 +36,8 @@ export interface QuizGenerationSettings {
   docId?: string
   docFileName?: string
   useWebSearch?: boolean
+  /** 是否开启题目 AI 配图 */
+  generateImages?: boolean
   /** 出题来源：web / knowledge / knowledge_web */
   sourceType?: string
 }

@@ -69,6 +69,12 @@ defineProps<{
     </template>
     <view v-for="item in reviewItems" :key="item.id" class="review-item">
       <text class="review-stem">{{ item.order }}. {{ item.stem }}</text>
+      <image
+        v-if="item.imageUrl"
+        class="review-image"
+        :src="item.imageUrl"
+        mode="aspectFit"
+      />
       <text
         class="review-result"
         :class="item.isCorrect ? 'is-correct' : 'is-wrong'"
@@ -156,6 +162,16 @@ defineProps<{
   font-weight: 600;
   line-height: 1.55;
   color: var(--color-text);
+}
+
+.review-image {
+  display: block;
+  width: 100%;
+  height: 320rpx;
+  margin-bottom: 12rpx;
+  border-radius: var(--radius-sm);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
 }
 
 .review-result {

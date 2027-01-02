@@ -27,7 +27,8 @@ const CURRENT_QUIZ_KEY = 'currentQuizData'
 const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
 const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
 const POLL_INTERVALS_MS = [1000, 2000, 3000]
-const POLL_TIMEOUT_MS = 200000
+// 前端轮询总上限：后端异步任务超时 240s + 缓冲
+const POLL_TIMEOUT_MS = 260000
 const MAX_POLL_FAILURES = 3
 const KNOWLEDGE_INPUT_PREFIX = '请基于我上传的知识库文档《'
 
@@ -37,6 +38,7 @@ export interface ReportReviewItem {
   stem: string
   explanation: string
   isCorrect: boolean
+  imageUrl: string | null
 }
 
 export function useReportPage() {
@@ -109,6 +111,7 @@ export function useReportPage() {
       stem: question.stem,
       explanation: question.explanation,
       isCorrect: recordMap.get(question.id)?.is_correct ?? false,
+      imageUrl: question.image_url ?? null,
     }))
   })
 
@@ -308,6 +311,9 @@ export function useReportPage() {
       docId,
       docFileName: saved?.docFileName || serverDocFileName.value || undefined,
       useWebSearch: docId ? Boolean(useWebSearch) : false,
+      generateImages:
+        saved?.generateImages ??
+        Boolean(quizData.value?.questions?.some((question) => question.image_url)),
       sourceType,
     }
   }
@@ -438,7 +444,18 @@ export function useReportPage() {
           {
             docId: settings.docId,
             useWebSearch: Boolean(settings.useWebSearch),
+            generateImages: Boolean(settings.generateImages),
           },
+        )
+        if (runId !== regenRunId) return
+        nextQuiz = await pollQuizTask(created.task_id, runId)
+      } else if (settings.generateImages) {
+        // 联网来源且开启配图：走异步任务 + 轮询，避免同步长请求被掐断
+        const created = await createQuizTask(
+          settings.userInput,
+          settings.questionCount,
+          settings.difficulty,
+          { generateImages: true },
         )
         if (runId !== regenRunId) return
         nextQuiz = await pollQuizTask(created.task_id, runId)
@@ -456,6 +473,14 @@ export function useReportPage() {
       uni.removeStorageSync(ANSWER_RECORDS_KEY)
       // 重新生成了一组闯关：服务端历史列表已变化
       historyStore.invalidate()
+      // 配图有提示（额度不足/部分配图等）时友好告知，不阻断闯关
+      if (nextQuiz.image_notice) {
+        uni.showToast({
+          title: nextQuiz.image_notice,
+          icon: 'none',
+          duration: 3000,
+        })
+      }
       uni.reLaunch({ url: '/pages/quiz/index' })
     } catch (err) {
       if (runId !== regenRunId) return

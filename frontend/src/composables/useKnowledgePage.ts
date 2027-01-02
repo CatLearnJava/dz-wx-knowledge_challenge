@@ -32,6 +32,7 @@ interface KnowledgeQuizTask {
   docId: string
   fileName: string
   useWebSearch: boolean
+  generateImages: boolean
   createdAt: number
 }
 
@@ -39,6 +40,7 @@ export interface KnowledgeQuizConfig {
   questionCount: number
   difficulty: Difficulty
   useWebSearch: boolean
+  generateImages: boolean
 }
 
 const CURRENT_QUIZ_KEY = 'currentQuizData'
@@ -50,7 +52,8 @@ const SUPPORTED_EXTENSIONS = ['pdf', 'docx', 'md', 'txt']
 const MAX_FILE_SIZE_MB = 10
 const DOC_POLL_INTERVAL_MS = 2500
 const POLL_INTERVALS_MS = [1000, 2000, 3000]
-const POLL_TIMEOUT_MS = 200000
+// 前端轮询总上限：后端异步任务超时 240s + 缓冲
+const POLL_TIMEOUT_MS = 260000
 const MAX_POLL_FAILURES = 3
 const LOADING_TIPS = [
   'AI 正在检索知识库资料',
@@ -446,6 +449,7 @@ export function useKnowledgePage() {
         docId: parsed.docId,
         fileName: String(parsed.fileName || ''),
         useWebSearch: Boolean(parsed.useWebSearch),
+        generateImages: Boolean(parsed.generateImages),
         createdAt: parsed.createdAt,
       }
     } catch {
@@ -472,6 +476,7 @@ export function useKnowledgePage() {
           docId: task.docId,
           docFileName: task.fileName,
           useWebSearch: task.useWebSearch,
+          generateImages: task.generateImages,
           sourceType: task.useWebSearch ? 'knowledge_web' : 'knowledge',
         }),
       )
@@ -479,6 +484,14 @@ export function useKnowledgePage() {
       // 缓存失败时 quiz 页会按无数据兜底提示
     }
     historyStore.invalidate()
+    // 配图有提示（额度不足/部分配图等）时友好告知，不阻断闯关
+    if (result.image_notice) {
+      uni.showToast({
+        title: result.image_notice,
+        icon: 'none',
+        duration: 3000,
+      })
+    }
     uni.navigateTo({ url: '/pages/quiz/index' })
   }
 
@@ -578,6 +591,7 @@ export function useKnowledgePage() {
     const questionCount = config.questionCount
     const difficulty = config.difficulty
     const useWebSearch = config.useWebSearch
+    const generateImages = config.generateImages
     const currentRunId = ++runId
 
     configVisible.value = false
@@ -601,6 +615,7 @@ export function useKnowledgePage() {
         {
           docId: doc.doc_id,
           useWebSearch,
+          generateImages,
         },
       )
       if (currentRunId !== runId) return
@@ -612,6 +627,7 @@ export function useKnowledgePage() {
         docId: doc.doc_id,
         fileName: doc.file_name,
         useWebSearch,
+        generateImages,
         createdAt: Date.now(),
       }
       persistActiveTask(task)

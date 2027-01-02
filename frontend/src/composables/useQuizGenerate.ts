@@ -15,9 +15,9 @@ const ANSWER_RECORDS_KEY = 'currentAnswerRecords'
 const CURRENT_QUIZ_SETTINGS_KEY = 'currentQuizSettings'
 const CURRENT_QUIZ_TASK_KEY = 'currentQuizTask'
 
-// 异步出题轮询参数：渐进退避间隔（1s → 2s → 3s 封顶）、前端总等待上限（后端任务超时 180s + 缓冲）、连续失败上限
+// 异步出题轮询参数：渐进退避间隔（1s → 2s → 3s 封顶）、前端总等待上限（后端任务超时 240s + 缓冲）、连续失败上限
 const POLL_INTERVALS_MS = [1000, 2000, 3000]
-const POLL_TIMEOUT_MS = 200000
+const POLL_TIMEOUT_MS = 260000
 const MAX_POLL_FAILURES = 3
 
 const LOADING_TIPS = [
@@ -31,6 +31,7 @@ export interface QuizGeneratePayload {
   input: string
   questionCount: number
   difficulty: Difficulty
+  generateImages: boolean
 }
 
 interface ActiveQuizTask {
@@ -38,6 +39,7 @@ interface ActiveQuizTask {
   userInput: string
   questionCount: number
   difficulty: Difficulty
+  generateImages: boolean
   createdAt: number
 }
 
@@ -170,6 +172,7 @@ export function useQuizGenerate() {
         userInput: task.userInput,
         questionCount: task.questionCount,
         difficulty: taskDifficulty,
+        generateImages: Boolean(task.generateImages),
         createdAt: task.createdAt,
       }
     } catch (err) {
@@ -195,10 +198,19 @@ export function useQuizGenerate() {
         userInput: task.userInput,
         questionCount: task.questionCount,
         difficulty: task.difficulty,
+        generateImages: task.generateImages,
         sourceType: 'web',
       }),
     )
     uni.removeStorageSync(ANSWER_RECORDS_KEY)
+    // 配图有提示（未登录/额度不足/部分配图）时友好告知，不阻断闯关
+    if (quizData.image_notice) {
+      uni.showToast({
+        title: quizData.image_notice,
+        icon: 'none',
+        duration: 3000,
+      })
+    }
     uni.navigateTo({ url: '/pages/quiz/index' })
   }
 
@@ -314,6 +326,7 @@ export function useQuizGenerate() {
     const taskInput = trimmed
     const taskQuestionCount = payload.questionCount
     const taskDifficulty = payload.difficulty
+    const taskGenerateImages = Boolean(payload.generateImages)
     const currentRunId = ++runId
 
     loading.value = true
@@ -326,6 +339,7 @@ export function useQuizGenerate() {
         taskInput,
         taskQuestionCount,
         taskDifficulty,
+        { generateImages: taskGenerateImages },
       )
       if (currentRunId !== runId) return
 
@@ -334,6 +348,7 @@ export function useQuizGenerate() {
         userInput: taskInput,
         questionCount: taskQuestionCount,
         difficulty: taskDifficulty,
+        generateImages: taskGenerateImages,
         createdAt: Date.now(),
       }
       persistActiveTask(task)
