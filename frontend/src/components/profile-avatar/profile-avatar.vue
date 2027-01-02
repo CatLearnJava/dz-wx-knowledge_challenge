@@ -224,9 +224,9 @@ function handleAvatarActionSelect(event: { index: number }) {
 .avatar-preview__stage {
   position: absolute;
   top: 50%;
-  left: 0;
-  width: 750rpx;
-  height: 750rpx;
+  left: 32rpx;
+  width: 686rpx;
+  height: 686rpx;
   transform: translateY(-50%);
   overflow: hidden;
   background-color: #111;
