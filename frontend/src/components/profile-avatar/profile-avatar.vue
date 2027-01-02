@@ -98,7 +98,7 @@ function handleAvatarActionSelect(event: { index: number }) {
         <image
           class="avatar-preview__img"
           :src="userInfo.avatar_url"
-          mode="aspectFit"
+          mode="aspectFill"
         />
       </view>
     </view>
@@ -223,13 +223,13 @@ function handleAvatarActionSelect(event: { index: number }) {
 
 .avatar-preview__stage {
   position: absolute;
-  top: calc(var(--status-bar-height) + 112rpx);
-  right: 0;
-  bottom: calc(48rpx + env(safe-area-inset-bottom));
+  top: 50%;
   left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 750rpx;
+  height: 750rpx;
+  transform: translateY(-50%);
+  overflow: hidden;
+  background-color: #111;
 }
 
 .avatar-preview__img {
