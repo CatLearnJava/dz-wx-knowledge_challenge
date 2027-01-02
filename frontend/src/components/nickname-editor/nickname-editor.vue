@@ -99,8 +99,8 @@ async function handleSave() {
       <wd-icon
         v-if="isLoggedIn"
         name="edit"
-        size="26rpx"
-        color="var(--color-text-tertiary)"
+        size="28rpx"
+        color="var(--color-primary)"
         custom-class="nickname-editor__name-edit"
       />
     </view>

@@ -69,7 +69,7 @@ function handleAvatarActionSelect(event: { index: number }) {
     />
 
     <text v-if="isLoggedIn" class="profile-avatar__tip">
-      点击头像可预览/更换 · 支持 JPG/PNG/WEBP，最大 5MB
+      点击头像预览/更换 · JPG/PNG/WEBP ≤ 5MB
     </text>
 
     <!-- 头像全屏预览：顶部返回 / 更多操作 -->
