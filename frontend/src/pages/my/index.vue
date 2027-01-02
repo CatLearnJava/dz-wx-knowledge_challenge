@@ -42,6 +42,8 @@ const editingNickname = ref(false)
 const nicknameDraft = ref('')
 const savingNickname = ref(false)
 const savingAvatar = ref(false)
+const avatarPreviewVisible = ref(false)
+const avatarActionVisible = ref(false)
 
 const AVATAR_MAX_SIZE_BYTES = 5 * 1024 * 1024
 const AVATAR_ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp']
@@ -290,6 +292,8 @@ async function saveAvatar(
     // 小程序 chooseAvatar 返回的是临时文件路径，需上传后端转存 COS 得到永久地址
     await userStore.uploadAvatar({ filePath: avatarUrl })
     uni.hideLoading()
+    avatarActionVisible.value = false
+    avatarPreviewVisible.value = false
     uni.showToast({ title: '头像已更新', icon: 'none' })
   } catch (err) {
     uni.hideLoading()
@@ -302,28 +306,45 @@ async function saveAvatar(
   }
 }
 
-function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
-  if (!isLoggedIn.value) return
-  const avatarUrl = event?.detail?.avatarUrl
-  if (!avatarUrl) return
-  void saveAvatar(avatarUrl)
+function closeAvatarActions() {
+  avatarActionVisible.value = false
+}
+
+function closeAvatarPreview() {
+  avatarActionVisible.value = false
+  avatarPreviewVisible.value = false
+}
+
+function openAvatarActions() {
+  if (!isLoggedIn.value || savingAvatar.value) return
+  avatarActionVisible.value = true
 }
 
 function handlePreviewAvatar() {
   const avatarUrl = userInfo.value.avatar_url
-  if (!avatarUrl) return
-  uni.previewImage({
-    urls: [avatarUrl],
-    current: avatarUrl,
-  })
+  if (!avatarUrl) {
+    if (isLoggedIn.value) openAvatarActions()
+    return
+  }
+  avatarActionVisible.value = false
+  avatarPreviewVisible.value = true
 }
 
-function handleChooseFromAlbum() {
+function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
+  if (!isLoggedIn.value) return
+  const avatarUrl = event?.detail?.avatarUrl
+  avatarActionVisible.value = false
+  if (!avatarUrl) return
+  void saveAvatar(avatarUrl)
+}
+
+function pickAvatarImage(sourceType: 'camera' | 'album') {
   if (!isLoggedIn.value || savingAvatar.value) return
+  closeAvatarActions()
   uni.chooseImage({
     count: 1,
     sizeType: ['compressed'],
-    sourceType: ['album'],
+    sourceType: [sourceType],
     success: (res) => {
       const rawTempFiles = res.tempFiles as unknown
       const tempFile = (
@@ -343,6 +364,14 @@ function handleChooseFromAlbum() {
       }
     },
   })
+}
+
+function handleTakePhoto() {
+  pickAvatarImage('camera')
+}
+
+function handleChooseFromAlbum() {
+  pickAvatarImage('album')
 }
 </script>
 
@@ -365,27 +394,8 @@ function handleChooseFromAlbum() {
           <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
         </view>
 
-        <view v-if="isLoggedIn" class="profile__avatar-actions">
-          <!-- #ifdef MP-WEIXIN -->
-          <button
-            class="profile__avatar-action profile__avatar-action-btn"
-            open-type="chooseAvatar"
-            :disabled="savingAvatar"
-            @chooseavatar="handleChooseAvatar"
-          >
-            <text>使用微信头像</text>
-          </button>
-          <!-- #endif -->
-          <view
-            class="profile__avatar-action"
-            :class="{ 'is-disabled': savingAvatar }"
-            @click="handleChooseFromAlbum"
-          >
-            <text>从相册选择</text>
-          </view>
-        </view>
         <text v-if="isLoggedIn" class="profile__avatar-tip">
-          点击头像可预览 · 支持 JPG/PNG/WEBP，最大 5MB
+          点击头像可预览/更换 · 支持 JPG/PNG/WEBP，最大 5MB
         </text>
 
         <view v-if="editingNickname" class="nickname-editor">
@@ -509,6 +519,67 @@ function handleChooseFromAlbum() {
     </view>
 
     <app-tabbar active="my" />
+
+    <!-- 头像全屏预览：顶部返回 / 更多操作 -->
+    <view
+      v-if="avatarPreviewVisible"
+      class="avatar-preview"
+      @touchmove.stop.prevent
+    >
+      <view class="avatar-preview__topbar">
+        <view class="avatar-preview__icon-btn" @click="closeAvatarPreview">
+          <view class="avatar-preview__back-icon" />
+        </view>
+        <view
+          v-if="isLoggedIn"
+          class="avatar-preview__icon-btn"
+          @click.stop="openAvatarActions"
+        >
+          <view class="avatar-preview__dots">
+            <view class="avatar-preview__dot" />
+            <view class="avatar-preview__dot" />
+            <view class="avatar-preview__dot" />
+          </view>
+        </view>
+      </view>
+      <image
+        class="avatar-preview__img"
+        :src="userInfo.avatar_url"
+        mode="aspectFit"
+      />
+    </view>
+
+    <!-- 头像更换操作面板：拍照 / 相册 / 微信头像 -->
+    <view
+      v-if="avatarActionVisible"
+      class="avatar-actions-mask"
+      @touchmove.stop.prevent
+      @click="closeAvatarActions"
+    >
+      <view class="avatar-actions-sheet" @click.stop>
+        <view class="avatar-actions-sheet__group">
+          <view class="avatar-actions-sheet__item" @click="handleTakePhoto">
+            <text>拍照</text>
+          </view>
+          <view class="avatar-actions-sheet__item" @click="handleChooseFromAlbum">
+            <text>从手机相册选择</text>
+          </view>
+          <!-- #ifdef MP-WEIXIN -->
+          <button
+            class="avatar-actions-sheet__item avatar-actions-sheet__btn"
+            open-type="chooseAvatar"
+            :disabled="savingAvatar"
+            @chooseavatar="handleChooseAvatar"
+          >
+            <text>使用微信头像</text>
+          </button>
+          <!-- #endif -->
+        </view>
+        <view class="avatar-actions-sheet__cancel" @click="closeAvatarActions">
+          <text>取消</text>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -554,45 +625,136 @@ function handleChooseFromAlbum() {
   color: var(--color-primary);
 }
 
-.profile__avatar-actions {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  margin-bottom: 10rpx;
-}
-
-.profile__avatar-action {
-  padding: 8rpx 24rpx;
-  border-radius: var(--radius-pill);
-  border: 2rpx solid var(--color-primary-soft-border);
-  background-color: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: 24rpx;
-  font-weight: 600;
-}
-
-.profile__avatar-action-btn {
-  margin: 0;
-  line-height: normal;
-}
-
-.profile__avatar-action-btn::after {
-  border: none;
-}
-
-.profile__avatar-action-btn[disabled] {
-  opacity: 0.6;
-}
-
-.profile__avatar-action.is-disabled {
-  opacity: 0.6;
-  pointer-events: none;
-}
-
 .profile__avatar-tip {
   margin-bottom: 12rpx;
   font-size: 22rpx;
   color: var(--color-text-tertiary);
+}
+
+.avatar-preview {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2000;
+  background-color: #000;
+}
+
+.avatar-preview__topbar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--status-bar-height) + 16rpx) 24rpx 16rpx;
+}
+
+.avatar-preview__icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.avatar-preview__back-icon {
+  width: 20rpx;
+  height: 20rpx;
+  margin-left: 8rpx;
+  border-left: 4rpx solid #fff;
+  border-bottom: 4rpx solid #fff;
+  transform: rotate(45deg);
+}
+
+.avatar-preview__dots {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.avatar-preview__dot {
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background-color: #fff;
+}
+
+.avatar-preview__img {
+  width: 100%;
+  height: 100%;
+}
+
+.avatar-actions-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background-color: rgba(0, 0, 0, 0.45);
+}
+
+.avatar-actions-sheet {
+  padding: 0 16rpx calc(16rpx + env(safe-area-inset-bottom));
+}
+
+.avatar-actions-sheet__group {
+  overflow: hidden;
+  border-radius: 24rpx;
+  background-color: var(--color-surface);
+}
+
+.avatar-actions-sheet__item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 104rpx;
+  border-bottom: 1rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 32rpx;
+}
+
+.avatar-actions-sheet__item:last-child {
+  border-bottom: none;
+}
+
+.avatar-actions-sheet__btn {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  line-height: normal;
+  border-radius: 0;
+}
+
+.avatar-actions-sheet__btn::after {
+  border: none;
+}
+
+.avatar-actions-sheet__btn[disabled] {
+  opacity: 0.6;
+}
+
+.avatar-actions-sheet__cancel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 104rpx;
+  margin-top: 12rpx;
+  border-radius: 24rpx;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 32rpx;
+  font-weight: 600;
 }
 
 .profile__name-row {
