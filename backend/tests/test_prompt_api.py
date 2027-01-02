@@ -121,6 +121,14 @@ async def test_prompt_list_returns_summaries(client, db_session):
                 "score_summary",
             ],
         },
+        {
+            "prompt_id": "image_generate",
+            "name": "题目配图 Prompt",
+            "scenario": "image_generate",
+            "version": "v1",
+            "description": "根据题目知识点与题干构建 AI 配图提示词（DashScope 千问-文生图）。",
+            "required_variables": ["knowledge_point", "stem"],
+        },
     ]
     assert "messages" not in response.text
 

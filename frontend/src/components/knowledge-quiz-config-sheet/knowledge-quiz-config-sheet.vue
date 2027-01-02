@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { Difficulty } from '../../services/modules/quiz'
 import type { KnowledgeDocumentItem } from '../../services/modules/knowledge'
 
-// 知识库出题配置底部弹层：题量、难度、联网补充资料
+// 知识库出题配置底部弹层：题量、难度、联网补充资料、题目 AI 配图
 const props = defineProps<{
   visible: boolean
   doc: KnowledgeDocumentItem | null
@@ -13,7 +13,12 @@ const emit = defineEmits<{
   (event: 'close'): void
   (
     event: 'confirm',
-    config: { questionCount: number; difficulty: Difficulty; useWebSearch: boolean },
+    config: {
+      questionCount: number
+      difficulty: Difficulty
+      useWebSearch: boolean
+      generateImages: boolean
+    },
   ): void
 }>()
 
@@ -28,6 +33,8 @@ const difficultyOptions: Array<{ value: Difficulty; label: string }> = [
 const configQuestionCount = ref(5)
 const configDifficulty = ref<Difficulty>('mixed')
 const configUseWebSearch = ref(false)
+// 是否为题目生成 AI 配图（默认关闭；受每日生图额度限制）
+const configGenerateImages = ref(false)
 
 const configDifficultyLabel = computed(
   () =>
@@ -42,6 +49,7 @@ watch(
     configQuestionCount.value = 5
     configDifficulty.value = 'mixed'
     configUseWebSearch.value = false
+    configGenerateImages.value = false
   },
 )
 
@@ -68,6 +76,7 @@ function handleConfirm() {
     questionCount: configQuestionCount.value,
     difficulty: configDifficulty.value,
     useWebSearch: configUseWebSearch.value,
+    generateImages: configGenerateImages.value,
   })
 }
 </script>
@@ -135,6 +144,19 @@ function handleConfirm() {
         </view>
         <wd-switch
           v-model="configUseWebSearch"
+          active-color="var(--color-primary)"
+        />
+      </view>
+
+      <view class="config-switch-row">
+        <view class="config-switch-row__text">
+          <text class="config-row__label">为题目生成配图</text>
+          <text class="config-switch-row__desc">
+            开启后 AI 会为每道题生成配图（每日有额度限制）
+          </text>
+        </view>
+        <wd-switch
+          v-model="configGenerateImages"
           active-color="var(--color-primary)"
         />
       </view>

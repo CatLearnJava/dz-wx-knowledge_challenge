@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS quiz_tasks (
     difficulty     VARCHAR(10)  NOT NULL DEFAULT 'mixed',
     doc_id         VARCHAR(64)  NULL,
     use_web_search BOOLEAN      NOT NULL DEFAULT FALSE,
+    generate_images BOOLEAN     NOT NULL DEFAULT FALSE,
     result_json    JSONB        NULL,
     error_message  VARCHAR(500) NULL,
     idempotency_key VARCHAR(64) NULL,
@@ -165,10 +166,11 @@ CREATE TABLE IF NOT EXISTS quiz_tasks (
 CREATE INDEX IF NOT EXISTS idx_quiz_tasks_user_id ON quiz_tasks (user_id);
 CREATE INDEX IF NOT EXISTS idx_quiz_tasks_status  ON quiz_tasks (status);
 
--- 已有环境升级(可重复执行): 为旧版 quiz_tasks 表补齐幂等键与知识库出题字段
+-- 已有环境升级(可重复执行): 为旧版 quiz_tasks 表补齐幂等键、知识库出题与配图字段
 ALTER TABLE quiz_tasks ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(64);
 ALTER TABLE quiz_tasks ADD COLUMN IF NOT EXISTS doc_id VARCHAR(64);
 ALTER TABLE quiz_tasks ADD COLUMN IF NOT EXISTS use_web_search BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE quiz_tasks ADD COLUMN IF NOT EXISTS generate_images BOOLEAN NOT NULL DEFAULT FALSE;
 DO $$
 BEGIN
     IF NOT EXISTS (

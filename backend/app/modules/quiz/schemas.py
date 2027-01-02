@@ -22,6 +22,10 @@ class Question(BaseModel):
     image_url: str | None = Field(
         default=None, description="AI 生成的题目配图 URL（可选）"
     )
+    image_failed: bool = Field(
+        default=False,
+        description="AI 配图是否生成失败（开启配图且该题尝试生图失败时为 true，前端展示默认失败占位图）",
+    )
 
 
 class AnswerRecord(BaseModel):

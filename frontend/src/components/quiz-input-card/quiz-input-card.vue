@@ -12,13 +12,20 @@ const props = defineProps<{
 const emit = defineEmits<{
   (
     event: 'generate',
-    payload: { input: string; questionCount: number; difficulty: Difficulty },
+    payload: {
+      input: string
+      questionCount: number
+      difficulty: Difficulty
+      generateImages: boolean
+    },
   ): void
 }>()
 
 const inputValue = ref('')
 const questionCountOptions = [3, 4, 5, 6, 7, 8, 9, 10]
 const questionCount = ref(5)
+// 是否为题目生成 AI 配图（默认关闭；需登录且受每日生图额度限制）
+const generateImages = ref(false)
 
 const difficultyOptions: Array<{ label: string; value: Difficulty }> = [
   { label: '混合', value: 'mixed' },
@@ -49,6 +56,7 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
     input: inputValue.value,
     questionCount: questionCount.value,
     difficulty: difficulty.value,
+    generateImages: generateImages.value,
   })
 }, 300)
 </script>
@@ -127,6 +135,20 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
           </view>
         </view>
       </wd-picker>
+    </view>
+
+    <view class="image-switch-row" :class="{ 'is-disabled': loading }">
+      <view class="image-switch-info">
+        <text class="image-switch-label">🖼️ 为题目生成配图</text>
+        <text class="image-switch-desc">
+          开启后 AI 会为每道题生成配图（需登录，每日有额度限制）
+        </text>
+      </view>
+      <wd-switch
+        v-model="generateImages"
+        active-color="var(--color-primary)"
+        :disabled="loading"
+      />
     </view>
 
     <wd-button
@@ -216,5 +238,41 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
 .select-field__text {
   font-size: 26rpx;
   font-weight: 600;
+}
+
+.image-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 24rpx;
+  margin-bottom: 20rpx;
+  border-radius: var(--radius-sm);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+.image-switch-row.is-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.image-switch-info {
+  flex: 1;
+  padding-right: 20rpx;
+}
+
+.image-switch-label {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.image-switch-desc {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
 }
 </style>

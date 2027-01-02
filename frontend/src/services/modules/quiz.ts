@@ -28,6 +28,8 @@ export interface Question {
   knowledge_point: string
   difficulty: QuestionDifficulty
   image_url?: string | null
+  /** 开启配图但该题生图失败时为 true，前端展示默认失败占位图 */
+  image_failed?: boolean
 }
 
 export interface QuizGenerateResponse {
@@ -65,6 +67,8 @@ export interface CreateQuizTaskOptions {
   docId?: string
   /** 仅在 docId 非空时生效：知识库为主，是否额外联网搜索补充 */
   useWebSearch?: boolean
+  /** 是否为每道题目生成 AI 配图（需登录，受每日生图额度限制） */
+  generateImages?: boolean
 }
 
 /**
@@ -81,7 +85,7 @@ export function createQuizTask(
     user_input: userInput,
     question_count: questionCount,
     difficulty,
-    generate_images: false,
+    generate_images: Boolean(options.generateImages),
   }
   if (options.docId) {
     data.doc_id = options.docId
@@ -113,12 +117,13 @@ export function getQuizTaskStatus(
 /**
  * 何时调用：保留的同步出题接口，对齐后端 POST /api/v1/quiz/generate；
  * 首页当前使用 createQuizTask + 轮询，避免长请求被小程序/网关掐断。
- * MVP 不生成配图，固定 generate_images=false。
+ * 开启配图会显著拉长耗时，调用方应优先走异步任务。
  */
 export function generateQuiz(
   userInput: string,
   questionCount = 5,
   difficulty: Difficulty = 'mixed',
+  generateImages = false,
 ): Promise<QuizGenerateResponse> {
   return request<QuizGenerateResponse>('/quiz/generate', {
     method: 'POST',
@@ -126,7 +131,7 @@ export function generateQuiz(
       user_input: userInput,
       question_count: questionCount,
       difficulty,
-      generate_images: false,
+      generate_images: generateImages,
     },
     timeout: 600000,
   })

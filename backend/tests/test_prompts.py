@@ -269,6 +269,7 @@ def test_prompt_service_lists_and_renders():
         ("quiz_generate", "v2"),
         ("quiz_generate", "v3"),
         ("report_generate", "v1"),
+        ("image_generate", "v1"),
     ]
 
     messages = service.render_by_scenario(
@@ -285,6 +286,23 @@ def test_prompt_service_lists_and_renders():
 
     with pytest.raises(KeyError):
         service.get_prompt("missing")
+
+
+def test_image_generate_prompt_registered_and_rendered():
+    service = PromptService(prompt_registry)
+
+    prompt = service.get_prompt("image_generate")
+    assert prompt.scenario == PromptScenario.IMAGE_GENERATE
+    assert prompt.version == "v1"
+
+    messages = service.render_by_scenario(
+        PromptScenario.IMAGE_GENERATE,
+        {"knowledge_point": "函数定义", "stem": "def 的作用是什么？"},
+    )
+    assert len(messages) == 1
+    assert "函数定义" in messages[0].content
+    assert "def 的作用是什么？" in messages[0].content
+    assert "不要出现任何文字" in messages[0].content
 
 
 # ---- LLM 调用元数据与出题链路接入 ----

@@ -3,8 +3,9 @@ import type { Question } from '../../services/modules/quiz'
 import OptionCard, {
   type OptionState,
 } from '../option-card/option-card.vue'
+import QuestionImage from '../question-image/question-image.vue'
 
-// 闯关页题目区域：题干 + 选项列表 + 确认答案按钮
+// 闯关页题目区域：题干 + 题目配图（若有/生图失败占位）+ 选项列表 + 确认答案按钮
 const props = defineProps<{
   question: Question
   selectedAnswers: string[]
@@ -31,6 +32,16 @@ function getOptionState(key: string): OptionState {
 <template>
   <view class="quiz-question-panel">
     <text class="quiz-stem">{{ question.stem }}</text>
+
+    <view
+      v-if="question.image_url || question.image_failed"
+      class="question-image-wrap"
+    >
+      <question-image
+        :src="question.image_url"
+        :failed="question.image_failed"
+      />
+    </view>
 
     <view class="options-list">
       <option-card
@@ -66,6 +77,11 @@ function getOptionState(key: string): OptionState {
   font-weight: 700;
   line-height: 1.55;
   color: var(--color-text);
+}
+
+.question-image-wrap {
+  display: block;
+  margin-bottom: 28rpx;
 }
 
 .options-list {
