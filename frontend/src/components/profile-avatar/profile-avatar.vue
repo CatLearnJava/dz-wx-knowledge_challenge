@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { isLoggedIn } from '../../services/api'
 import { useUserStore } from '../../stores/user'
 import { useAvatarUpload } from '../../composables/useAvatarUpload'
+import AvatarCropper from '../avatar-cropper/avatar-cropper.vue'
 
 const userStore = useUserStore()
 const { userInfo } = storeToRefs(userStore)
@@ -11,6 +12,8 @@ const {
   savingAvatar,
   avatarPreviewVisible,
   avatarActionVisible,
+  cropVisible,
+  cropSource,
   closeAvatarActions,
   closeAvatarPreview,
   openAvatarActions,
@@ -18,6 +21,8 @@ const {
   handleChooseAvatar,
   handleTakePhoto,
   handleChooseFromAlbum,
+  handleCropCancel,
+  handleCropConfirm,
 } = useAvatarUpload()
 
 const fallbackText = computed(() => {
@@ -132,6 +137,13 @@ function handleAvatarActionSelect(event: { index: number }) {
         </wd-button>
       </view>
     </wd-action-sheet>
+
+    <avatar-cropper
+      v-if="cropVisible"
+      :src="cropSource"
+      @cancel="handleCropCancel"
+      @confirm="handleCropConfirm"
+    />
   </view>
 </template>
 

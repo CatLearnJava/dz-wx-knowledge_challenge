@@ -75,6 +75,8 @@ export function useAvatarUpload() {
   const savingAvatar = ref(false)
   const avatarPreviewVisible = ref(false)
   const avatarActionVisible = ref(false)
+  const cropVisible = ref(false)
+  const cropSource = ref('')
 
   async function saveAvatar(
     avatarUrl: string,
@@ -156,10 +158,8 @@ export function useAvatarUpload() {
         ) as { path?: string; size?: number; type?: string } | undefined
         const filePath = res.tempFilePaths?.[0] || tempFile?.path
         if (!filePath) return
-        void saveAvatar(filePath, {
-          size: tempFile?.size,
-          mimeType: tempFile?.type,
-        })
+        cropSource.value = filePath
+        cropVisible.value = true
       },
       fail: (err) => {
         const errMsg = (err as { errMsg?: string })?.errMsg || ''
@@ -178,10 +178,24 @@ export function useAvatarUpload() {
     pickAvatarImage('album')
   }
 
+  function handleCropCancel() {
+    cropVisible.value = false
+    cropSource.value = ''
+  }
+
+  function handleCropConfirm(filePath: string) {
+    cropVisible.value = false
+    cropSource.value = ''
+    if (!filePath) return
+    void saveAvatar(filePath, { mimeType: 'image/jpeg' })
+  }
+
   return {
     savingAvatar,
     avatarPreviewVisible,
     avatarActionVisible,
+    cropVisible,
+    cropSource,
     closeAvatarActions,
     closeAvatarPreview,
     openAvatarActions,
@@ -189,5 +203,7 @@ export function useAvatarUpload() {
     handleChooseAvatar,
     handleTakePhoto,
     handleChooseFromAlbum,
+    handleCropCancel,
+    handleCropConfirm,
   }
 }
