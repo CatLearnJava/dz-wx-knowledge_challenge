@@ -189,7 +189,7 @@ function handleRecordClick(item: HistoryCardItem) {
 }
 
 .stat-label {
-  margin-top: 8rpx;
+  margin-top: 10rpx;
   font-size: 22rpx;
   color: var(--color-text-secondary);
 }
@@ -219,7 +219,7 @@ function handleRecordClick(item: HistoryCardItem) {
 
 .records-title {
   display: block;
-  margin-bottom: 16rpx;
+  margin-bottom: 20rpx;
   font-size: 30rpx;
   font-weight: 700;
   color: var(--color-text);
@@ -241,7 +241,7 @@ function handleRecordClick(item: HistoryCardItem) {
 .record-list {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 20rpx;
 }
 
 :deep(.load-more-btn) {

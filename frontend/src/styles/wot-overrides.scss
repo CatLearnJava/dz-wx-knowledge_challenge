@@ -3,8 +3,8 @@
 
 // 「我的」页：统计卡片 / 经验值卡片 / 历史记录卡片 / 主题卡片
 .stats-card.wd-card {
-  padding: 28rpx 12rpx;
-  margin: 0 0 20rpx;
+  padding: 32rpx 16rpx;
+  margin: 0 0 24rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
@@ -19,8 +19,8 @@
 }
 
 .xp-card.wd-card {
-  padding: 24rpx;
-  margin: 0 0 20rpx;
+  padding: 28rpx 32rpx;
+  margin: 0 0 24rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
@@ -36,7 +36,7 @@
 }
 
 .record-card.wd-card {
-  padding: 24rpx;
+  padding: 28rpx;
   margin: 0;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
@@ -56,15 +56,15 @@
 
 .record-card__source.wd-tag {
   height: auto;
-  padding: 2rpx 12rpx;
-  font-size: 20rpx;
+  padding: 4rpx 14rpx;
+  font-size: 21rpx;
   line-height: 1.6;
   white-space: nowrap;
 }
 
 .theme-card.wd-card {
-  padding: 24rpx;
-  margin: 0 0 28rpx;
+  padding: 28rpx;
+  margin: 0 0 32rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
@@ -83,7 +83,7 @@
 
 .theme-options.wd-radio-group {
   display: flex;
-  gap: 16rpx;
+  gap: 20rpx;
 }
 
 .theme-option.wd-radio {
@@ -91,7 +91,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16rpx 12rpx;
+  padding: 20rpx 12rpx;
   margin-top: 0;
   border-radius: var(--radius-sm);
   border: 2rpx solid var(--color-border);

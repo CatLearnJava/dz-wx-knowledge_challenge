@@ -71,7 +71,7 @@ function handleThemeChange(value: string | number | boolean) {
 
 .theme-card__title {
   display: block;
-  margin-bottom: 16rpx;
+  margin-bottom: 20rpx;
   font-size: 28rpx;
   font-weight: 700;
   color: var(--color-text);

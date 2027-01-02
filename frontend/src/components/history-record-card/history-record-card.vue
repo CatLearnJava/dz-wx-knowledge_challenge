@@ -84,7 +84,7 @@ const sourceBgColor = computed(() => {
   display: block;
   font-size: 28rpx;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.5;
   color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -93,7 +93,7 @@ const sourceBgColor = computed(() => {
 
 .record-card__meta {
   display: block;
-  margin-top: 8rpx;
+  margin-top: 10rpx;
   font-size: 23rpx;
   color: var(--color-text-tertiary);
 }
@@ -104,7 +104,7 @@ const sourceBgColor = computed(() => {
   align-items: flex-end;
   justify-content: space-between;
   flex-shrink: 0;
-  gap: 12rpx;
+  gap: 16rpx;
 }
 
 :deep(.record-card__arrow) {
