@@ -43,6 +43,15 @@ const nicknameDraft = ref('')
 const savingNickname = ref(false)
 const savingAvatar = ref(false)
 
+const AVATAR_MAX_SIZE_BYTES = 5 * 1024 * 1024
+const AVATAR_ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp']
+const AVATAR_ALLOWED_MIME_TYPES = [
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]
+
 const nickname = computed(() => userInfo.value.nickname || '学习者')
 const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
 
@@ -208,8 +217,73 @@ async function handleSaveNickname() {
   }
 }
 
-async function saveAvatar(avatarUrl: string) {
+function getFileExtension(path: string): string {
+  const cleanPath = path.split('?')[0].split('#')[0]
+  const dotIndex = cleanPath.lastIndexOf('.')
+  return dotIndex >= 0 ? cleanPath.slice(dotIndex + 1).toLowerCase() : ''
+}
+
+function validateAvatarFile(
+  filePath: string,
+  size?: number,
+  mimeType?: string,
+): boolean {
+  if (size !== undefined) {
+    if (size <= 0) {
+      uni.showToast({ title: '头像文件不能为空', icon: 'none' })
+      return false
+    }
+    if (size > AVATAR_MAX_SIZE_BYTES) {
+      uni.showToast({ title: '头像图片大小不能超过 5MB', icon: 'none' })
+      return false
+    }
+  }
+  const extension = getFileExtension(filePath)
+  if (extension) {
+    if (!AVATAR_ALLOWED_EXTENSIONS.includes(extension)) {
+      uni.showToast({ title: '头像仅支持 JPG、PNG、WEBP 图片', icon: 'none' })
+      return false
+    }
+    return true
+  }
+  const normalizedMime = (mimeType || '').toLowerCase()
+  if (normalizedMime && !AVATAR_ALLOWED_MIME_TYPES.includes(normalizedMime)) {
+    uni.showToast({ title: '头像仅支持 JPG、PNG、WEBP 图片', icon: 'none' })
+    return false
+  }
+  return true
+}
+
+function getLocalFileSize(filePath: string): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    try {
+      const fs = uni.getFileSystemManager?.()
+      if (!fs) {
+        resolve(undefined)
+        return
+      }
+      fs.getFileInfo({
+        filePath,
+        success: (res) => resolve(res.size),
+        fail: () => resolve(undefined),
+      })
+    } catch {
+      resolve(undefined)
+    }
+  })
+}
+
+async function saveAvatar(
+  avatarUrl: string,
+  fileInfo?: { size?: number; mimeType?: string },
+) {
   if (savingAvatar.value) return
+  const fileSize =
+    fileInfo?.size !== undefined
+      ? fileInfo.size
+      : await getLocalFileSize(avatarUrl)
+  if (!validateAvatarFile(avatarUrl, fileSize, fileInfo?.mimeType)) return
+
   savingAvatar.value = true
   uni.showLoading({ title: '头像上传中...', mask: true })
   try {
@@ -233,6 +307,33 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   const avatarUrl = event?.detail?.avatarUrl
   if (!avatarUrl) return
   void saveAvatar(avatarUrl)
+}
+
+function handleChooseFromAlbum() {
+  if (!isLoggedIn.value || savingAvatar.value) return
+  uni.chooseImage({
+    count: 1,
+    sizeType: ['compressed'],
+    sourceType: ['album'],
+    success: (res) => {
+      const rawTempFiles = res.tempFiles as unknown
+      const tempFile = (
+        Array.isArray(rawTempFiles) ? rawTempFiles[0] : rawTempFiles
+      ) as { path?: string; size?: number; type?: string } | undefined
+      const filePath = res.tempFilePaths?.[0] || tempFile?.path
+      if (!filePath) return
+      void saveAvatar(filePath, {
+        size: tempFile?.size,
+        mimeType: tempFile?.type,
+      })
+    },
+    fail: (err) => {
+      const errMsg = (err as { errMsg?: string })?.errMsg || ''
+      if (!errMsg.includes('cancel')) {
+        uni.showToast({ title: '选择图片失败，请重试', icon: 'none' })
+      }
+    },
+  })
 }
 </script>
 
@@ -278,6 +379,19 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
           <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
         </view>
         <!-- #endif -->
+
+        <view v-if="isLoggedIn" class="profile__avatar-actions">
+          <view
+            class="profile__avatar-action"
+            :class="{ 'is-disabled': savingAvatar }"
+            @click="handleChooseFromAlbum"
+          >
+            <text>{{ savingAvatar ? '上传中...' : '从相册选择' }}</text>
+          </view>
+        </view>
+        <text v-if="isLoggedIn" class="profile__avatar-tip">
+          支持 JPG/PNG/WEBP，最大 5MB
+        </text>
 
         <view v-if="editingNickname" class="nickname-editor">
           <input
@@ -455,6 +569,34 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   font-size: 52rpx;
   font-weight: 700;
   color: var(--color-primary);
+}
+
+.profile__avatar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 10rpx;
+}
+
+.profile__avatar-action {
+  padding: 8rpx 24rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid var(--color-primary-soft-border);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.profile__avatar-action.is-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.profile__avatar-tip {
+  margin-bottom: 12rpx;
+  font-size: 22rpx;
+  color: var(--color-text-tertiary);
 }
 
 .profile__name-row {
