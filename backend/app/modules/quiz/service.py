@@ -209,14 +209,15 @@ async def _maybe_generate_images(
     *,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
 ) -> str | None:
-    """按需为题目生成配图并写回 question.image_url，返回 image_notice。
+    """按需为题目生成配图并写回 question.image_url / question.image_failed，返回 image_notice。
 
     生图失败绝不影响出题主流程：任何异常都会被捕获并记录日志，题目正常返回（不带图片）。
+    尝试生图但失败的题目标记 image_failed=True，供前端展示默认失败占位图。
     """
     if not generate_images:
         return None
     try:
-        image_map, notice = await image_service.generate_images_for_quiz(
+        image_map, notice, failed_ids = await image_service.generate_images_for_quiz(
             quiz_output.questions,
             user_id,
             quiz_id,
@@ -225,6 +226,8 @@ async def _maybe_generate_images(
         for question in quiz_output.questions:
             if question.id in image_map:
                 question.image_url = image_map[question.id]
+            elif question.id in failed_ids:
+                question.image_failed = True
         return notice
     except Exception as exc:
         logger.error("题目配图生成异常：quiz_id=%s error=%s", quiz_id, exc)

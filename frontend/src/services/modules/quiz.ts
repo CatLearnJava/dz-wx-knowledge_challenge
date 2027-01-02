@@ -28,6 +28,8 @@ export interface Question {
   knowledge_point: string
   difficulty: QuestionDifficulty
   image_url?: string | null
+  /** 开启配图但该题生图失败时为 true，前端展示默认失败占位图 */
+  image_failed?: boolean
 }
 
 export interface QuizGenerateResponse {

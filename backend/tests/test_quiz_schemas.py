@@ -48,7 +48,12 @@ def test_question_option_requires_key_and_text():
 def test_question_defaults_and_fields():
     q = Question(**make_question())
     assert q.image_url is None
-    assert q.model_dump() == {**make_question(), "image_url": None}
+    assert q.image_failed is False
+    assert q.model_dump() == {
+        **make_question(),
+        "image_url": None,
+        "image_failed": False,
+    }
 
 
 @pytest.mark.parametrize("qtype", ["single", "multiple", "judge"])

@@ -161,12 +161,13 @@ async def test_repository_counts_only_today_logs(db_session):
 
 
 async def test_generate_images_guest_returns_login_notice(db_session, session_factory):
-    image_map, notice = await image_service.generate_images_for_quiz(
+    image_map, notice, failed_ids = await image_service.generate_images_for_quiz(
         [make_question()], None, "quiz_guest", session_factory=session_factory
     )
 
     assert image_map == {}
     assert notice == "登录后才能使用生成图片功能，本次出题未生成配图"
+    assert failed_ids == []
 
 
 async def test_generate_images_quota_exhausted(
@@ -186,12 +187,13 @@ async def test_generate_images_quota_exhausted(
         image_service, "generate_image_for_question", fake_generate_image_for_question
     )
 
-    image_map, notice = await image_service.generate_images_for_quiz(
+    image_map, notice, failed_ids = await image_service.generate_images_for_quiz(
         [make_question()], user.id, "quiz_quota", session_factory=session_factory
     )
 
     assert image_map == {}
     assert notice == "今日生成图片次数已用完（1 张/天），本次出题未生成配图"
+    assert failed_ids == []
     assert called is False
 
 
@@ -202,7 +204,7 @@ async def test_generate_images_partial_quota_and_logs(
     user = await make_user(db_session)
     stub_image_pipeline(monkeypatch)
 
-    image_map, notice = await image_service.generate_images_for_quiz(
+    image_map, notice, failed_ids = await image_service.generate_images_for_quiz(
         [make_question("q1"), make_question("q2")],
         user.id,
         "quiz_partial",
@@ -211,6 +213,7 @@ async def test_generate_images_partial_quota_and_logs(
 
     assert list(image_map.keys()) == ["q1"]
     assert notice == "今日生图额度剩余 1 张，已为前 1 题生成配图，其余题目未配图"
+    assert failed_ids == []
 
     logs = (
         await db_session.execute(
@@ -245,7 +248,7 @@ async def test_generate_images_limits_concurrency(
         image_service, "generate_image_for_question", fake_generate_image_for_question
     )
 
-    image_map, notice = await image_service.generate_images_for_quiz(
+    image_map, notice, failed_ids = await image_service.generate_images_for_quiz(
         [make_question(f"q{i}") for i in range(1, 5)],
         user.id,
         "quiz_concurrency",
@@ -253,6 +256,7 @@ async def test_generate_images_limits_concurrency(
     )
 
     assert notice is None
+    assert failed_ids == []
     assert set(image_map.keys()) == {"q1", "q2", "q3", "q4"}
     assert peak <= 2
 
@@ -272,7 +276,7 @@ async def test_generate_images_skips_failed_question_without_log(
         image_service, "generate_image_for_question", fake_generate_image_for_question
     )
 
-    image_map, notice = await image_service.generate_images_for_quiz(
+    image_map, notice, failed_ids = await image_service.generate_images_for_quiz(
         [make_question("q1"), make_question("q2")],
         user.id,
         "quiz_partial_fail",
@@ -281,6 +285,7 @@ async def test_generate_images_skips_failed_question_without_log(
 
     assert image_map == {"q1": "https://cos.example.com/q1.png"}
     assert notice is None
+    assert failed_ids == ["q2"]
     logs = (
         await db_session.execute(
             select(ImageGenerationLog).where(ImageGenerationLog.user_id == user.id)
@@ -394,6 +399,8 @@ async def test_sync_generate_images_quota_notice_keeps_quiz(
     data = response.json()["data"]
     assert data["image_notice"] == "今日生成图片次数已用完（1 张/天），本次出题未生成配图"
     assert all(q["image_url"] is None for q in data["questions"])
+    # 额度不足属于未尝试生图，不应标记为生图失败
+    assert all(q["image_failed"] is False for q in data["questions"])
 
 
 async def test_sync_generate_images_failure_does_not_block_quiz(
@@ -420,6 +427,46 @@ async def test_sync_generate_images_failure_does_not_block_quiz(
     data = response.json()["data"]
     assert data["image_notice"] is None
     assert data["questions"][0]["image_url"] is None
+    assert data["questions"][0]["image_failed"] is True
+
+    session_row = (
+        await db_session.execute(
+            select(QuizSession).where(QuizSession.quiz_id == data["quiz_id"])
+        )
+    ).scalar_one()
+    assert session_row.questions_json[0]["image_failed"] is True
+
+
+async def test_sync_generate_images_partial_failure_marks_only_failed_question(
+    client, db_session, monkeypatch
+):
+    user = await make_user(db_session)
+
+    async def fake_generate_quiz(**kwargs):
+        return make_quiz_output(2)
+
+    async def fake_generate_image_for_question(question, quiz_id):
+        if question.id == "q2":
+            return None
+        return f"https://cos.example.com/{question.id}.png"
+
+    monkeypatch.setattr(quiz_service, "generate_quiz", fake_generate_quiz)
+    monkeypatch.setattr(
+        image_service, "generate_image_for_question", fake_generate_image_for_question
+    )
+
+    response = await client.post(
+        "/api/v1/quiz/generate",
+        json={"user_input": "Python 函数", "generate_images": True},
+        headers={"Authorization": f"Bearer {make_token(user.id)}"},
+    )
+
+    assert response.status_code == 200
+    questions = response.json()["data"]["questions"]
+    assert questions[0]["image_url"] == "https://cos.example.com/q1.png"
+    assert questions[0]["image_failed"] is False
+    assert questions[1]["image_url"] is None
+    assert questions[1]["image_failed"] is True
 
 
 async def test_async_generate_images_completes_with_urls(
@@ -447,6 +494,7 @@ async def test_async_generate_images_completes_with_urls(
     assert final["result"]["questions"][0]["image_url"].startswith(
         "https://cos.example.com/"
     )
+    assert final["result"]["questions"][0]["image_failed"] is False
 
     task = (
         await db_session.execute(select(QuizTask).where(QuizTask.task_id == task_id))

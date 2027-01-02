@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ReportGenerateResponse } from '../../services/modules/report'
 import type { ReportReviewItem } from '../../composables/useReportPage'
+import QuestionImage from '../question-image/question-image.vue'
 
 // 报告页内容分区：薄弱知识点、知识总结、建议、分享金句、题目回顾
 defineProps<{
@@ -69,12 +70,9 @@ defineProps<{
     </template>
     <view v-for="item in reviewItems" :key="item.id" class="review-item">
       <text class="review-stem">{{ item.order }}. {{ item.stem }}</text>
-      <image
-        v-if="item.imageUrl"
-        class="review-image"
-        :src="item.imageUrl"
-        mode="aspectFit"
-      />
+      <view v-if="item.imageUrl || item.imageFailed" class="review-image">
+        <question-image :src="item.imageUrl" :failed="item.imageFailed" />
+      </view>
       <text
         class="review-result"
         :class="item.isCorrect ? 'is-correct' : 'is-wrong'"
@@ -166,12 +164,7 @@ defineProps<{
 
 .review-image {
   display: block;
-  width: 100%;
-  height: 320rpx;
   margin-bottom: 12rpx;
-  border-radius: var(--radius-sm);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
 }
 
 .review-result {

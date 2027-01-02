@@ -160,8 +160,8 @@ async def generate_images_for_quiz(
     quiz_id: str,
     *,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
-) -> tuple[dict[str, str], str | None]:
-    """为一批题目并发生成配图，返回 (question_id -> image_url 映射, 提示信息)。
+) -> tuple[dict[str, str], str | None, list[str]]:
+    """为一批题目并发生成配图，返回 (question_id -> image_url 映射, 提示信息, 生图失败的题目 id 列表)。
 
     该函数不会抛出异常：任何内部错误都会被吞掉并转化为提示信息或直接忽略配图。
     配额查询与流水写入各自使用短生命周期会话，生图等待阶段不占用数据库连接。
@@ -169,7 +169,7 @@ async def generate_images_for_quiz(
     settings = get_settings()
 
     if user_id is None:
-        return {}, "登录后才能使用生成图片功能，本次出题未生成配图"
+        return {}, "登录后才能使用生成图片功能，本次出题未生成配图", []
 
     factory = session_factory or AsyncSessionLocal
     used = await _count_today_usage(user_id, factory)
@@ -180,6 +180,7 @@ async def generate_images_for_quiz(
             {},
             f"今日生成图片次数已用完（{settings.image_gen_daily_limit} 张/天），"
             "本次出题未生成配图",
+            [],
         )
 
     target_questions = questions[:remaining]
@@ -200,8 +201,10 @@ async def generate_images_for_quiz(
     results = await asyncio.gather(*(_run(q) for q in target_questions))
 
     image_map: dict[str, str] = {}
+    failed_ids: list[str] = []
     for question_id, url in results:
         if not url:
+            failed_ids.append(question_id)
             continue
         image_map[question_id] = url
         await _log_usage(
@@ -212,4 +215,4 @@ async def generate_images_for_quiz(
             image_url=url,
         )
 
-    return image_map, notice
+    return image_map, notice, failed_ids

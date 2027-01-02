@@ -39,6 +39,7 @@ export interface ReportReviewItem {
   explanation: string
   isCorrect: boolean
   imageUrl: string | null
+  imageFailed: boolean
 }
 
 export function useReportPage() {
@@ -112,6 +113,7 @@ export function useReportPage() {
       explanation: question.explanation,
       isCorrect: recordMap.get(question.id)?.is_correct ?? false,
       imageUrl: question.image_url ?? null,
+      imageFailed: Boolean(question.image_failed),
     }))
   })
 
