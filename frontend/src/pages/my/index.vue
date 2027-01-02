@@ -1,69 +1,31 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { onReachBottom, onShow } from '@dcloudio/uni-app'
 import { isLoggedIn } from '../../services/api'
-import { waitForLogin } from '../../services/modules/auth'
-import {
-  getQuizSourceLabel,
-  type ServerHistoryItem,
-} from '../../services/modules/history'
-import type { QuizGenerationSettings } from '../../stores/history'
 import { useTheme } from '../../composables/useTheme'
+import {
+  useProfileHistory,
+  type HistoryCardItem,
+} from '../../composables/useProfileHistory'
 import { useUserStore } from '../../stores/user'
 import { useHistoryStore } from '../../stores/history'
 import type { ThemeId } from '../../theme/themes'
 import AppTabbar from '../../components/app-tabbar/app-tabbar.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
+import ProfileAvatar from '../../components/profile-avatar/profile-avatar.vue'
+import NicknameEditor from '../../components/nickname-editor/nickname-editor.vue'
+import ThemePicker from '../../components/theme-picker/theme-picker.vue'
+import HistoryRecordCard from '../../components/history-record-card/history-record-card.vue'
 
-// “我的”页：用户资料 + 闯关统计/记录（登录态服务端、游客态本地）+ 主题色切换
-interface HistoryCardItem {
-  quizId: string
-  title: string
-  accuracy: number
-  questionCount: number
-  sourceType: string
-  sourceLabel: string
-  dateLabel: string
-}
-
+// “我的”页：只负责页面布局与模块编排；头像、昵称、主题、历史逻辑拆分到组件/composable
 const { themeId, themeClass, themeOptions, setTheme, applyNativeTheme } = useTheme()
 const userStore = useUserStore()
 const { userInfo } = storeToRefs(userStore)
 const historyStore = useHistoryStore()
-const {
-  localItems,
-  myItems,
-  myLoading,
-  hasMore: storeHasMore,
-} = storeToRefs(historyStore)
-
-const editingNickname = ref(false)
-const nicknameDraft = ref('')
-const savingNickname = ref(false)
-const savingAvatar = ref(false)
-
-const nickname = computed(() => userInfo.value.nickname || '学习者')
-const avatarFallbackText = computed(() => nickname.value.slice(0, 1) || '学')
-
-const historyList = computed<HistoryCardItem[]>(() => {
-  if (isLoggedIn.value) return myItems.value.map(mapServerItem)
-  return localItems.value.map((item) => {
-    const sourceType = resolveLocalSourceType(item.settings)
-    return {
-      quizId: item.quizId,
-      title: item.title,
-      accuracy: item.accuracy,
-      questionCount: item.questionCount,
-      sourceType,
-      sourceLabel: getQuizSourceLabel(sourceType),
-      dateLabel: formatHistoryDate(item.completedAt),
-    }
-  })
-})
-
-const hasMore = computed(() => isLoggedIn.value && storeHasMore.value)
-const loadingHistory = computed(() => myLoading.value)
+const { localItems } = storeToRefs(historyStore)
+const { historyList, hasMore, loadingHistory, refreshHistory, handleLoadMore } =
+  useProfileHistory()
 
 const stats = computed(() => {
   if (isLoggedIn.value) {
@@ -83,62 +45,6 @@ const stats = computed(() => {
   return { quizCount, correctTotal, avgAccuracy }
 })
 
-function resolveLocalSourceType(settings?: QuizGenerationSettings): string {
-  if (settings?.sourceType) return settings.sourceType
-  if (settings?.docId) return settings.useWebSearch ? 'knowledge_web' : 'knowledge'
-  if (settings?.userInput?.startsWith('请基于我上传的知识库文档《')) {
-    return 'knowledge'
-  }
-  return 'web'
-}
-
-function formatHistoryDate(value: string | number): string {
-  if (typeof value === 'number') {
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return ''
-    const pad = (num: number) => String(num).padStart(2, '0')
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-  }
-  const text = (value || '').trim()
-  if (!text) return ''
-  const matched = text.match(/^(\d{4}-\d{2}-\d{2})/)
-  if (matched) return matched[1]
-  const date = new Date(text)
-  if (Number.isNaN(date.getTime())) return ''
-  const pad = (num: number) => String(num).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-function mapServerItem(item: ServerHistoryItem): HistoryCardItem {
-  const sourceType = item.source_type || 'web'
-  return {
-    quizId: item.quiz_id,
-    title: item.title,
-    accuracy: Math.round(item.accuracy),
-    questionCount: item.question_count,
-    sourceType,
-    sourceLabel: getQuizSourceLabel(sourceType),
-    dateLabel: formatHistoryDate(item.created_at),
-  }
-}
-
-async function refreshHistory() {
-  if (!isLoggedIn.value) return
-  await waitForLogin()
-  if (!isLoggedIn.value) return
-  try {
-    // Store 命中缓存时不重复请求；仅首次进入或历史失效后重新拉取
-    await historyStore.loadMyFirstPage()
-  } catch {
-    // 登录态服务端请求失败：保留当前已有列表
-  }
-}
-
-async function handleLoadMore() {
-  if (!isLoggedIn.value || !hasMore.value || loadingHistory.value) return
-  await historyStore.loadMyNextPage()
-}
-
 onShow(() => {
   applyNativeTheme()
   void refreshHistory()
@@ -157,159 +63,20 @@ function handleRecordClick(item: HistoryCardItem) {
     url: `/pages/report/index?quiz_id=${encodeURIComponent(item.quizId)}`,
   })
 }
-
-function startEditNickname() {
-  if (!isLoggedIn.value || savingNickname.value) return
-  nicknameDraft.value = userInfo.value.nickname || ''
-  editingNickname.value = true
-}
-
-function cancelEditNickname() {
-  if (savingNickname.value) return
-  editingNickname.value = false
-  nicknameDraft.value = ''
-}
-
-function handleNicknameInput(event: Event) {
-  const detail = (event as unknown as { detail?: { value?: string } }).detail
-  nicknameDraft.value = detail?.value ?? ''
-}
-
-async function handleSaveNickname() {
-  if (savingNickname.value) return
-  const trimmed = nicknameDraft.value.trim()
-  if (!trimmed) {
-    uni.showToast({ title: '昵称不能为空', icon: 'none' })
-    return
-  }
-  if (trimmed.length > 100) {
-    uni.showToast({ title: '昵称最多 100 个字符', icon: 'none' })
-    return
-  }
-  if (trimmed === userInfo.value.nickname) {
-    editingNickname.value = false
-    nicknameDraft.value = ''
-    return
-  }
-
-  savingNickname.value = true
-  try {
-    await userStore.updateProfile({ nickname: trimmed })
-    editingNickname.value = false
-    nicknameDraft.value = ''
-    uni.showToast({ title: '昵称已更新', icon: 'none' })
-  } catch (err) {
-    uni.showToast({
-      title: err instanceof Error ? err.message : '保存失败，请稍后重试',
-      icon: 'none',
-    })
-  } finally {
-    savingNickname.value = false
-  }
-}
-
-async function saveAvatar(avatarUrl: string) {
-  if (savingAvatar.value) return
-  savingAvatar.value = true
-  try {
-    await userStore.updateProfile({ avatar_url: avatarUrl })
-    uni.showToast({ title: '头像已更新', icon: 'none' })
-  } catch (err) {
-    uni.showToast({
-      title: err instanceof Error ? err.message : '头像更新失败，请稍后重试',
-      icon: 'none',
-    })
-  } finally {
-    savingAvatar.value = false
-  }
-}
-
-function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
-  if (!isLoggedIn.value) return
-  const avatarUrl = event?.detail?.avatarUrl
-  if (!avatarUrl) return
-  void saveAvatar(avatarUrl)
-}
 </script>
 
 <template>
   <view class="page-root my-page" :class="themeClass">
     <view class="page-container my-content">
-      <!-- 个人资料（登录态可编辑昵称；小程序端支持 chooseAvatar 更换头像） -->
+      <!-- 个人资料（登录态可编辑昵称；点击头像可预览/更换） -->
       <view class="profile">
-        <!-- #ifdef MP-WEIXIN -->
-        <button
-          v-if="isLoggedIn"
-          class="profile__avatar profile__avatar-btn"
-          open-type="chooseAvatar"
-          :disabled="savingAvatar"
-          @chooseavatar="handleChooseAvatar"
-        >
-          <image
-            v-if="userInfo.avatar_url"
-            class="profile__avatar-img"
-            :src="userInfo.avatar_url"
-            mode="aspectFill"
-          />
-          <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
-        </button>
-        <view v-else class="profile__avatar">
-          <image
-            v-if="userInfo.avatar_url"
-            class="profile__avatar-img"
-            :src="userInfo.avatar_url"
-            mode="aspectFill"
-          />
-          <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
-        </view>
-        <!-- #endif -->
-        <!-- #ifndef MP-WEIXIN -->
-        <view class="profile__avatar">
-          <image
-            v-if="userInfo.avatar_url"
-            class="profile__avatar-img"
-            :src="userInfo.avatar_url"
-            mode="aspectFill"
-          />
-          <text v-else class="profile__avatar-text">{{ avatarFallbackText }}</text>
-        </view>
-        <!-- #endif -->
-
-        <view v-if="editingNickname" class="nickname-editor">
-          <input
-            class="nickname-input"
-            type="nickname"
-            :value="nicknameDraft"
-            maxlength="100"
-            placeholder="请输入昵称"
-            :focus="editingNickname"
-            confirm-type="done"
-            @input="handleNicknameInput"
-            @confirm="handleSaveNickname"
-          />
-          <view class="nickname-actions">
-            <view class="nickname-action" @click="handleSaveNickname">
-              <text>{{ savingNickname ? '保存中...' : '保存' }}</text>
-            </view>
-            <view class="nickname-action nickname-action--cancel" @click="cancelEditNickname">
-              <text>取消</text>
-            </view>
-          </view>
-        </view>
-        <view
-          v-else
-          class="profile__name-row"
-          :class="{ 'is-editable': isLoggedIn }"
-          @click="startEditNickname"
-        >
-          <text class="profile__name">{{ nickname }}</text>
-          <text v-if="isLoggedIn" class="profile__name-edit">✎</text>
-        </view>
+        <profile-avatar />
+        <nickname-editor />
         <text class="profile__motto">每天闯关一点点，进步看得见</text>
       </view>
 
       <!-- 闯关统计（登录态服务端 / 游客态本地） -->
-      <view class="stats-card">
+      <wd-card custom-class="stats-card">
         <view class="stat-item">
           <text class="stat-value">{{ stats.quizCount }}</text>
           <text class="stat-label">闯关次数</text>
@@ -322,37 +89,23 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
           <text class="stat-value">{{ stats.avgAccuracy }}%</text>
           <text class="stat-label">平均正确率</text>
         </view>
-      </view>
+      </wd-card>
 
       <!-- 经验值 -->
-      <view class="xp-card">
+      <wd-card custom-class="xp-card">
         <text class="xp-card__label">经验值</text>
         <xp-pill v-if="isLoggedIn" :label="userInfo.total_xp" />
         <view v-else class="guest-pill">
           <text>游客模式 · 不累计经验</text>
         </view>
-      </view>
+      </wd-card>
 
       <!-- 主题色切换 -->
-      <view class="theme-card">
-        <text class="theme-card__title">主题色</text>
-        <view class="theme-options">
-          <view
-            v-for="option in themeOptions"
-            :key="option.id"
-            class="theme-option"
-            :class="{ active: themeId === option.id }"
-            @click="handleThemeSelect(option.id)"
-          >
-            <view
-              class="theme-option__swatch"
-              :style="{ background: option.previewGradient }"
-            />
-            <text class="theme-option__name">{{ option.name }}</text>
-            <text v-if="themeId === option.id" class="theme-option__check">✓</text>
-          </view>
-        </view>
-      </view>
+      <theme-picker
+        :theme-id="themeId"
+        :options="themeOptions"
+        @select="handleThemeSelect"
+      />
 
       <!-- 闯关记录（登录态服务端分页 / 游客态本地） -->
       <view class="records-section">
@@ -361,36 +114,24 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
           <text class="empty-records__text">暂无闯关记录，快去闯一关吧</text>
         </view>
         <view v-else class="record-list">
-          <view
+          <history-record-card
             v-for="item in historyList"
             :key="item.quizId"
-            class="record-card"
-            @click="handleRecordClick(item)"
-          >
-            <view class="record-card__main">
-              <text class="record-card__title">{{ item.title }}</text>
-              <text class="record-card__meta">
-                <text v-if="item.dateLabel">{{ item.dateLabel }} · </text>{{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
-              </text>
-            </view>
-            <view class="record-card__side">
-              <text class="record-card__arrow">›</text>
-              <text
-                class="record-card__source"
-                :class="`record-card__source--${item.sourceType}`"
-              >
-                {{ item.sourceLabel }}
-              </text>
-            </view>
-          </view>
-          <view
+            :item="item"
+            @select="handleRecordClick"
+          />
+          <wd-button
             v-if="hasMore"
-            class="load-more"
-            :class="{ 'is-loading': loadingHistory }"
+            type="primary"
+            plain
+            round
+            block
+            :loading="loadingHistory"
+            custom-class="load-more-btn"
             @click="handleLoadMore"
           >
-            <text>{{ loadingHistory ? '加载中...' : '加载更多' }}</text>
-          </view>
+            {{ loadingHistory ? '加载中...' : '加载更多' }}
+          </wd-button>
         </view>
       </view>
     </view>
@@ -405,6 +146,11 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   padding-bottom: calc(128rpx + env(safe-area-inset-bottom));
 }
 
+.my-content {
+  padding-right: 20rpx;
+  padding-left: 20rpx;
+}
+
 .profile {
   display: flex;
   flex-direction: column;
@@ -412,133 +158,25 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   padding: 24rpx 0 32rpx;
 }
 
-.profile__avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 140rpx;
-  height: 140rpx;
-  margin-bottom: 18rpx;
-  border-radius: 50%;
-  border: 4rpx solid var(--color-surface);
-  background-color: var(--color-primary-soft);
-  box-shadow: var(--shadow-card);
-  overflow: hidden;
-}
-
-.profile__avatar-img {
-  width: 100%;
-  height: 100%;
-}
-
-.profile__avatar-btn {
-  padding: 0;
-  margin: 0;
-  line-height: normal;
-  border: 4rpx solid var(--color-surface);
-  background-color: var(--color-primary-soft);
-}
-
-.profile__avatar-btn::after {
-  border: none;
-}
-
-.profile__avatar-btn[disabled] {
-  opacity: 0.7;
-}
-
-.profile__avatar-text {
-  font-size: 52rpx;
-  font-weight: 700;
-  color: var(--color-primary);
-}
-
-.profile__name-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8rpx;
-  margin-bottom: 8rpx;
-  padding: 4rpx 16rpx;
-  border-radius: var(--radius-pill);
-}
-
-.profile__name-row.is-editable {
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-}
-
-.profile__name {
-  font-size: 36rpx;
-  font-weight: 700;
-  color: var(--color-text);
-  margin-bottom: 8rpx;
-}
-
-.profile__name-row .profile__name {
-  margin-bottom: 0;
-}
-
-.profile__name-edit {
-  font-size: 24rpx;
-  color: var(--color-text-tertiary);
-}
-
-.nickname-editor {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  margin-bottom: 8rpx;
-}
-
-.nickname-input {
-  width: 380rpx;
-  height: 68rpx;
-  padding: 0 20rpx;
-  border-radius: var(--radius-pill);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  font-size: 28rpx;
-  color: var(--color-text);
-  text-align: center;
-  box-sizing: border-box;
-}
-
-.nickname-actions {
-  display: flex;
-  gap: 16rpx;
-  margin-top: 12rpx;
-}
-
-.nickname-action {
-  padding: 10rpx 28rpx;
-  border-radius: var(--radius-pill);
-  background: var(--color-primary-gradient);
-  color: var(--color-on-primary);
-  font-size: 24rpx;
-}
-
-.nickname-action--cancel {
-  background: var(--color-surface-muted);
-  color: var(--color-text-secondary);
-  border: 2rpx solid var(--color-border);
-}
-
 .profile__motto {
   font-size: 24rpx;
   color: var(--color-text-tertiary);
 }
 
-.stats-card {
-  display: flex;
-  align-items: center;
-  padding: 28rpx 12rpx;
-  margin-bottom: 20rpx;
+:deep(.stats-card) {
+  padding: 36rpx 16rpx;
+  margin: 0 0 24rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+:deep(.stats-card .wd-card__content) {
+  display: flex;
+  align-items: center;
+  width: 100%;
 }
 
 .stat-item {
@@ -556,21 +194,26 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
 }
 
 .stat-label {
-  margin-top: 8rpx;
+  margin-top: 10rpx;
   font-size: 22rpx;
   color: var(--color-text-secondary);
 }
 
-.xp-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24rpx;
-  margin-bottom: 20rpx;
+:deep(.xp-card) {
+  padding: 32rpx;
+  margin: 0 0 24rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+:deep(.xp-card .wd-card__content) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
 }
 
 .xp-card__label {
@@ -579,67 +222,9 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
   color: var(--color-text);
 }
 
-.theme-card {
-  padding: 24rpx;
-  margin-bottom: 28rpx;
-  border-radius: var(--radius-card);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.theme-card__title {
-  display: block;
-  margin-bottom: 16rpx;
-  font-size: 28rpx;
-  font-weight: 700;
-  color: var(--color-text);
-}
-
-.theme-options {
-  display: flex;
-  gap: 16rpx;
-}
-
-.theme-option {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16rpx 12rpx;
-  border-radius: var(--radius-sm);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  color: var(--color-text-secondary);
-}
-
-.theme-option.active {
-  border-color: var(--color-primary);
-  background-color: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.theme-option__swatch {
-  width: 28rpx;
-  height: 28rpx;
-  margin-right: 10rpx;
-  border-radius: 50%;
-}
-
-.theme-option__name {
-  font-size: 26rpx;
-}
-
-.theme-option__check {
-  margin-left: 8rpx;
-  font-size: 24rpx;
-  font-weight: 700;
-}
-
 .records-title {
   display: block;
-  margin-bottom: 16rpx;
+  margin-bottom: 20rpx;
   font-size: 30rpx;
   font-weight: 700;
   color: var(--color-text);
@@ -661,90 +246,11 @@ function handleChooseAvatar(event: { detail?: { avatarUrl?: string } }) {
 .record-list {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 20rpx;
 }
 
-.record-card {
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  padding: 24rpx;
-  border-radius: var(--radius-card);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.record-card__main {
-  flex: 1;
-  min-width: 0;
-  margin-right: 16rpx;
-}
-
-.record-card__title {
-  display: block;
-  font-size: 28rpx;
-  font-weight: 700;
-  line-height: 1.4;
-  color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.record-card__meta {
-  display: block;
-  margin-top: 8rpx;
-  font-size: 23rpx;
-  color: var(--color-text-tertiary);
-}
-
-.record-card__side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-shrink: 0;
-  gap: 12rpx;
-}
-
-.record-card__arrow {
-  font-size: 32rpx;
-  line-height: 1;
-  color: var(--color-text-tertiary);
-}
-
-.record-card__source {
-  padding: 2rpx 12rpx;
-  border-radius: 999rpx;
-  font-size: 20rpx;
-  line-height: 1.6;
-  color: var(--color-text-secondary, #666);
-  background-color: var(--color-surface-soft, rgba(127, 127, 127, 0.12));
-  white-space: nowrap;
-}
-
-.record-card__source--knowledge {
-  color: #1677ff;
-  background-color: rgba(22, 119, 255, 0.12);
-}
-
-.record-card__source--knowledge_web {
-  color: #7a3ff2;
-  background-color: rgba(122, 63, 242, 0.12);
-}
-
-.load-more {
-  padding: 20rpx 0;
-  border-radius: var(--radius-card);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  text-align: center;
-  font-size: 26rpx;
-  color: var(--color-primary);
-}
-
-.load-more.is-loading {
-  opacity: 0.6;
+:deep(.load-more-btn) {
+  width: 100%;
+  margin-top: 0;
 }
 </style>

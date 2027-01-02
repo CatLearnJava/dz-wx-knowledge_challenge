@@ -92,6 +92,22 @@ class ContentFilterError(AppError):
     default_message = "输入内容包含敏感词，请修改后重试"
 
 
+class BadRequestError(AppError):
+    """通用请求参数错误：400 / 4000。"""
+
+    status_code = 400
+    code = int(ErrorCode.BAD_REQUEST)
+    default_message = "请求参数错误"
+
+
+class StorageError(AppError):
+    """对象存储等文件服务异常：500 / 5000。"""
+
+    status_code = 500
+    code = int(ErrorCode.INTERNAL_ERROR)
+    default_message = "文件存储服务异常，请稍后重试"
+
+
 class KnowledgeBaseError(AppError):
     """知识库相关异常：400 / 4001。"""
 
@@ -125,6 +141,8 @@ __all__ = [
     "ConflictError",
     "RateLimitError",
     "ContentFilterError",
+    "BadRequestError",
+    "StorageError",
     "KnowledgeBaseError",
     "QuizGenerationError",
     "ReportGenerationError",

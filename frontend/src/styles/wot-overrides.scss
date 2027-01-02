@@ -1,0 +1,624 @@
+// wot-design-uni 组件全局样式覆盖
+// 小程序端自定义组件样式隔离，页面 scoped 样式无法穿透 wot 组件内部，统一放到全局样式
+
+// 「我的」页：统计卡片 / 经验值卡片 / 历史记录卡片 / 主题卡片
+// 注意：wot 组件内部规则形如 `.wd-card.data-v-xxx`（2 个类），这里重复叠加类名提高优先级，
+// 否则同优先级下组件自身 wxss 会覆盖全局样式，导致 padding 不生效。
+.stats-card.wd-card.wd-card {
+  padding: 36rpx 16rpx;
+  margin: 0 0 24rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.stats-card.wd-card .wd-card__content {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.xp-card.wd-card.wd-card {
+  padding: 32rpx;
+  margin: 0 0 24rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.xp-card.wd-card .wd-card__content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.record-card.wd-card.wd-card {
+  padding: 36rpx 24rpx;
+  margin: 0;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.record-card.wd-card .wd-card__content {
+  color: inherit;
+  line-height: inherit;
+}
+
+.record-card__arrow {
+  line-height: 1;
+}
+
+.record-card__source.wd-tag.wd-tag {
+  height: auto;
+  padding: 6rpx 16rpx;
+  font-size: 21rpx;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.theme-card.wd-card.wd-card {
+  padding: 32rpx 28rpx 36rpx;
+  margin: 0 0 32rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.theme-card.wd-card .wd-card__title-content {
+  padding: 0;
+}
+
+.theme-card.wd-card .wd-card__content {
+  color: inherit;
+  line-height: inherit;
+}
+
+.theme-options.wd-radio-group.wd-radio-group {
+  display: flex;
+  gap: 20rpx;
+}
+
+.theme-option.wd-radio.wd-radio {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24rpx 14rpx;
+  margin-top: 0;
+  border-radius: var(--radius-sm);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.theme-option.wd-radio .wd-radio__shape {
+  display: none !important;
+}
+
+.theme-option.wd-radio .wd-radio__label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  font-size: 26rpx;
+  color: inherit;
+}
+
+.theme-option.active.wd-radio.wd-radio {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.theme-option__check {
+  margin-left: 8rpx;
+}
+
+// 闯关页（首页）：问候卡 / 输入卡片 / 选择器 / 文本域 / 生成按钮 / 小贴士
+.greeting-card.wd-card.wd-card {
+  padding: 14rpx 22rpx;
+  margin: 0 0 28rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.4;
+}
+
+.greeting-card.wd-card .wd-card__content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.greeting-bar__avatar.wd-avatar.wd-avatar {
+  margin-right: 14rpx;
+  border: 2rpx solid var(--color-primary-soft-border);
+  flex-shrink: 0;
+}
+
+.greeting-bar__guest.wd-tag.wd-tag {
+  height: 52rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 48rpx;
+}
+
+.quiz-input-card.wd-card.wd-card {
+  padding: 24rpx;
+  margin: 0 0 32rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.quiz-input-card.wd-card .wd-card__content {
+  color: inherit;
+  line-height: inherit;
+}
+
+.input-label.wd-tag.wd-tag {
+  height: auto;
+  padding: 8rpx 20rpx;
+  border-radius: var(--radius-pill);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.quiz-textarea.wd-textarea.wd-textarea.wd-textarea {
+  padding: 0;
+  background: transparent;
+}
+
+.quiz-textarea.wd-textarea .wd-textarea__value {
+  background: transparent;
+}
+
+.quiz-textarea.wd-textarea .wd-textarea__inner {
+  width: 100%;
+  min-height: 150rpx;
+  padding: 20rpx;
+  box-sizing: border-box;
+  font-size: 28rpx;
+  line-height: 1.6;
+  color: var(--color-text);
+}
+
+.select-field.wd-picker.wd-picker {
+  flex: 1;
+  min-width: 0;
+}
+
+.select-field__arrow.wd-icon.wd-icon {
+  margin-left: 6rpx;
+}
+
+.generate-btn.wd-button.wd-button {
+  margin-top: 12rpx;
+  height: 92rpx;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-button);
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.generate-btn.wd-button .wd-button__text {
+  font-weight: 700;
+}
+
+.tip-bar.wd-notice-bar.wd-notice-bar {
+  padding: 22rpx 24rpx;
+  margin-bottom: 16rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 26rpx;
+  line-height: 1.5;
+}
+
+.tip-bar.wd-notice-bar .wd-notice-bar__wrap {
+  height: auto;
+  line-height: 1.5;
+}
+
+.tip-bar.wd-notice-bar .wd-notice-bar__content {
+  font-size: 26rpx;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+// 闯关页：进度条 / 选项提交按钮 / 翻页按钮 / 空态 / 游客标签
+.quiz-progress__bar.wd-progress.wd-progress {
+  padding: 0;
+  height: 12rpx;
+}
+
+.quiz-progress__bar.wd-progress .wd-progress__outer {
+  height: 12rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface-muted);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.quiz-progress__bar.wd-progress .wd-progress__inner {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-gradient);
+}
+
+.quiz-submit-btn.wd-button.wd-button.wd-button {
+  margin-top: 28rpx;
+  height: 92rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.quiz-action-btn.wd-button.wd-button.wd-button {
+  flex: 1;
+  height: 92rpx;
+  border-radius: var(--radius-pill);
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.quiz-action-btn--secondary.wd-button.wd-button.wd-button {
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.quiz-action-btn--next.wd-button.wd-button.wd-button {
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.quiz-empty-tip.wd-status-tip.wd-status-tip {
+  padding: 96rpx 32rpx;
+}
+
+.quiz-empty-btn.wd-button.wd-button.wd-button {
+  width: 320rpx;
+  height: 92rpx;
+  margin-top: 32rpx;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-button);
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.quiz-guest-tag.wd-tag.wd-tag {
+  height: 52rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 48rpx;
+}
+
+// 知识库页：出题横幅 / 上传卡片 / 文档状态与卡片 / 配置弹层
+.generating-banner__spinner.wd-loading.wd-loading {
+  flex-shrink: 0;
+  margin-right: 18rpx;
+}
+
+.kb-upload-card.wd-card.wd-card {
+  padding: 28rpx;
+  margin: 0 0 28rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.kb-upload-btn.wd-button.wd-button.wd-button {
+  height: 84rpx;
+  border: none;
+  border-radius: 999rpx;
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.kb-upload-btn.is-disabled.wd-button.wd-button.wd-button {
+  opacity: 0.55;
+}
+
+.kb-state-tip.wd-status-tip.wd-status-tip {
+  padding: 64rpx 36rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx dashed var(--color-border-strong);
+  background-color: var(--color-surface);
+}
+
+.kb-state-btn.wd-button.wd-button.wd-button {
+  height: 68rpx;
+  margin-top: 24rpx;
+  padding: 0 40rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid var(--color-primary-soft-border);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.doc-card.wd-card.wd-card {
+  padding: 24rpx;
+  margin: 0 0 20rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.doc-card.is-generating.wd-card.wd-card {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+}
+
+.doc-type-tag.wd-tag.wd-tag {
+  height: auto;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.doc-status__spinner.wd-loading.wd-loading {
+  flex-shrink: 0;
+  margin-right: 10rpx;
+}
+
+.doc-action-btn.wd-button.wd-button.wd-button {
+  height: 64rpx;
+  margin: 0 0 0 16rpx;
+  padding: 0 32rpx;
+  border-radius: 999rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+
+.doc-action-btn--primary.wd-button.wd-button.wd-button {
+  border: none;
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+}
+
+.doc-action-btn--ghost.wd-button.wd-button.wd-button {
+  border: 2rpx solid var(--color-border-strong);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+}
+
+.doc-action-btn.is-disabled.wd-button.wd-button.wd-button {
+  opacity: 0.5;
+}
+
+.config-popup.wd-popup.wd-popup {
+  max-height: 86vh;
+  overflow-y: auto;
+  border-radius: 32rpx 32rpx 0 0;
+  background-color: var(--color-surface);
+}
+
+.config-picker-field.wd-picker.wd-picker {
+  flex-shrink: 0;
+}
+
+.config-btn.wd-button.wd-button.wd-button {
+  flex: 1;
+  height: 84rpx;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.config-btn--cancel.wd-button.wd-button.wd-button {
+  margin-right: 20rpx;
+  border: 2rpx solid var(--color-border-strong);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+}
+
+.config-btn--confirm.wd-button.wd-button.wd-button {
+  border: none;
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+}
+
+// 报告页：状态卡片 / 头部主题条与统计标签 / 分区卡片 / 掌握度进度条 / 底部操作栏
+.report-state-tip.wd-status-tip.wd-status-tip {
+  padding: 88rpx 32rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.report-state-tip.is-error.wd-status-tip .wd-status-tip__text {
+  color: var(--color-danger-text);
+}
+
+.report-state-btn.wd-button.wd-button.wd-button {
+  width: 100%;
+  height: 84rpx;
+  margin-top: 24rpx;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.report-state-btn--primary.wd-button.wd-button.wd-button {
+  border: none;
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-button);
+}
+
+.report-state-btn--secondary.wd-button.wd-button.wd-button {
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.report-topic-card.wd-card.wd-card {
+  padding: 20rpx 24rpx;
+  margin: 0 0 28rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.report-guest-tag.wd-tag.wd-tag {
+  height: 52rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 48rpx;
+}
+
+.report-stat-tag.wd-tag.wd-tag {
+  height: auto;
+  padding: 10rpx 22rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid transparent;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.report-stat-tag--correct.wd-tag.wd-tag {
+  border-color: var(--color-success-border);
+}
+
+.report-stat-tag--wrong.wd-tag.wd-tag {
+  border-color: var(--color-danger-border);
+}
+
+.report-section.wd-card.wd-card {
+  padding: 28rpx;
+  margin: 0 0 20rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  box-sizing: border-box;
+  line-height: 1.5;
+}
+
+.report-section.wd-card .wd-card__title-content {
+  padding: 0;
+}
+
+.report-section.wd-card .wd-card__content {
+  color: inherit;
+  line-height: inherit;
+}
+
+.report-section__title {
+  display: block;
+  margin-bottom: 20rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.mastery-progress.wd-progress.wd-progress {
+  padding: 0;
+  height: 14rpx;
+}
+
+.mastery-progress.wd-progress .wd-progress__outer {
+  height: 14rpx;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-ring-track);
+  overflow: hidden;
+}
+
+.mastery-progress.wd-progress .wd-progress__inner {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-gradient);
+}
+
+.report-bottom-btn.wd-button.wd-button.wd-button {
+  flex: 1;
+  height: 84rpx;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.report-bottom-btn--primary.wd-button.wd-button.wd-button {
+  border: none;
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-button);
+}
+
+.report-bottom-btn--secondary.wd-button.wd-button.wd-button {
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.report-bottom-btn.is-disabled.wd-button.wd-button.wd-button {
+  opacity: 0.6;
+}
+
+// 昵称输入框
+.nickname-editor__input.wd-input.wd-input {
+  width: 420rpx;
+  height: 68rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.nickname-editor__input.wd-input .wd-input__body {
+  padding: 0;
+}
+
+.nickname-editor__input-inner.wd-input__inner {
+  height: 64rpx;
+  font-size: 28rpx;
+  color: var(--color-text);
+  text-align: center;
+}
