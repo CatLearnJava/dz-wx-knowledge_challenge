@@ -146,6 +146,11 @@ function handleRecordClick(item: HistoryCardItem) {
   padding-bottom: calc(128rpx + env(safe-area-inset-bottom));
 }
 
+.my-content {
+  padding-right: 20rpx;
+  padding-left: 20rpx;
+}
+
 .profile {
   display: flex;
   flex-direction: column;
