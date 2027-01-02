@@ -25,11 +25,6 @@ function cancelEdit() {
   draft.value = ''
 }
 
-function handleInput(event: Event) {
-  const detail = (event as unknown as { detail?: { value?: string } }).detail
-  draft.value = detail?.value ?? ''
-}
-
 async function handleSave() {
   if (saving.value) return
   const trimmed = draft.value.trim()
@@ -67,15 +62,16 @@ async function handleSave() {
 <template>
   <view class="nickname-editor">
     <view v-if="editing" class="nickname-editor__form">
-      <input
-        class="nickname-editor__input"
+      <wd-input
+        v-model="draft"
         type="nickname"
-        :value="draft"
-        maxlength="100"
+        :maxlength="100"
         placeholder="请输入昵称"
         :focus="editing"
         confirm-type="done"
-        @input="handleInput"
+        no-border
+        custom-class="nickname-editor__input"
+        custom-input-class="nickname-editor__input-inner"
         @confirm="handleSave"
       />
       <view class="nickname-editor__actions">
@@ -100,7 +96,13 @@ async function handleSave() {
       @click="startEdit"
     >
       <text class="nickname-editor__name">{{ nickname }}</text>
-      <text v-if="isLoggedIn" class="nickname-editor__name-edit">✎</text>
+      <wd-icon
+        v-if="isLoggedIn"
+        name="edit"
+        size="26rpx"
+        color="var(--color-text-tertiary)"
+        custom-class="nickname-editor__name-edit"
+      />
     </view>
   </view>
 </template>
@@ -121,17 +123,26 @@ async function handleSave() {
   margin-bottom: 8rpx;
 }
 
-.nickname-editor__input {
-  width: 380rpx;
+:deep(.nickname-editor__input) {
+  width: 420rpx;
   height: 68rpx;
   padding: 0 20rpx;
   border-radius: var(--radius-pill);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+:deep(.nickname-editor__input .wd-input__body) {
+  padding: 0;
+}
+
+:deep(.nickname-editor__input-inner) {
+  height: 64rpx;
   font-size: 28rpx;
   color: var(--color-text);
   text-align: center;
-  box-sizing: border-box;
 }
 
 .nickname-editor__actions {
@@ -161,8 +172,7 @@ async function handleSave() {
   color: var(--color-text);
 }
 
-.nickname-editor__name-edit {
-  font-size: 24rpx;
+:deep(.nickname-editor__name-edit) {
   color: var(--color-text-tertiary);
 }
 </style>

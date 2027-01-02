@@ -1,0 +1,147 @@
+// wot-design-uni 组件全局样式覆盖
+// 小程序端自定义组件样式隔离，页面 scoped 样式无法穿透 wot 组件内部，统一放到全局样式
+
+// 「我的」页：统计卡片 / 经验值卡片 / 历史记录卡片 / 主题卡片
+.stats-card.wd-card {
+  padding: 28rpx 12rpx;
+  margin: 0 0 20rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.stats-card.wd-card .wd-card__content {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.xp-card.wd-card {
+  padding: 24rpx;
+  margin: 0 0 20rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.xp-card.wd-card .wd-card__content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.record-card.wd-card {
+  padding: 24rpx;
+  margin: 0;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.record-card.wd-card .wd-card__content {
+  color: inherit;
+  line-height: inherit;
+}
+
+.record-card__arrow {
+  line-height: 1;
+}
+
+.record-card__source.wd-tag {
+  height: auto;
+  padding: 2rpx 12rpx;
+  font-size: 20rpx;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.theme-card.wd-card {
+  padding: 24rpx;
+  margin: 0 0 28rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.theme-card.wd-card .wd-card__title-content {
+  padding: 0;
+}
+
+.theme-card.wd-card .wd-card__content {
+  color: inherit;
+  line-height: inherit;
+}
+
+.theme-options.wd-radio-group {
+  display: flex;
+  gap: 16rpx;
+}
+
+.theme-option.wd-radio {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16rpx 12rpx;
+  margin-top: 0;
+  border-radius: var(--radius-sm);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.theme-option.wd-radio .wd-radio__shape {
+  display: none !important;
+}
+
+.theme-option.wd-radio .wd-radio__label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  font-size: 26rpx;
+  color: inherit;
+}
+
+.theme-option.active.wd-radio {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.theme-option__check {
+  margin-left: 8rpx;
+}
+
+// 昵称输入框
+.nickname-editor__input.wd-input {
+  width: 420rpx;
+  height: 68rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.nickname-editor__input.wd-input .wd-input__body {
+  padding: 0;
+}
+
+.nickname-editor__input-inner.wd-input__inner {
+  height: 64rpx;
+  font-size: 28rpx;
+  color: var(--color-text);
+  text-align: center;
+}

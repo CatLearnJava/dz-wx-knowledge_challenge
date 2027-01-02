@@ -10,41 +10,63 @@ const emit = defineEmits<{
   (event: 'select', themeId: ThemeId): void
 }>()
 
-function handleSelect(themeId: ThemeId) {
-  emit('select', themeId)
+function handleThemeChange(value: string | number | boolean) {
+  emit('select', value as ThemeId)
 }
 </script>
 
 <template>
-  <view class="theme-card">
-    <text class="theme-card__title">主题色</text>
-    <view class="theme-options">
-      <view
+  <wd-card custom-class="theme-card">
+    <template #title>
+      <text class="theme-card__title">主题色</text>
+    </template>
+    <wd-radio-group
+      :model-value="themeId"
+      custom-class="theme-options"
+      @update:model-value="handleThemeChange"
+    >
+      <wd-radio
         v-for="option in options"
         :key="option.id"
-        class="theme-option"
-        :class="{ active: themeId === option.id }"
-        @click="handleSelect(option.id)"
+        :value="option.id"
+        :custom-class="`theme-option ${themeId === option.id ? 'active' : ''}`"
+        checked-color="var(--color-primary)"
       >
-        <view
-          class="theme-option__swatch"
-          :style="{ background: option.previewGradient }"
-        />
-        <text class="theme-option__name">{{ option.name }}</text>
-        <text v-if="themeId === option.id" class="theme-option__check">✓</text>
-      </view>
-    </view>
-  </view>
+        <view class="theme-option__content">
+          <view
+            class="theme-option__swatch"
+            :style="{ background: option.previewGradient }"
+          />
+          <text class="theme-option__name">{{ option.name }}</text>
+          <wd-icon
+            v-if="themeId === option.id"
+            name="check"
+            size="24rpx"
+            color="var(--color-primary)"
+            custom-class="theme-option__check"
+          />
+        </view>
+      </wd-radio>
+    </wd-radio-group>
+  </wd-card>
 </template>
 
 <style lang="scss" scoped>
-.theme-card {
+:deep(.theme-card) {
   padding: 24rpx;
   margin-bottom: 28rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
+}
+
+:deep(.theme-card .wd-card__title-content) {
+  padding: 0;
+}
+
+:deep(.theme-card .wd-card__content) {
+  color: inherit;
 }
 
 .theme-card__title {
@@ -55,12 +77,12 @@ function handleSelect(themeId: ThemeId) {
   color: var(--color-text);
 }
 
-.theme-options {
+:deep(.theme-options) {
   display: flex;
   gap: 16rpx;
 }
 
-.theme-option {
+:deep(.theme-option) {
   flex: 1;
   display: flex;
   align-items: center;
@@ -70,13 +92,32 @@ function handleSelect(themeId: ThemeId) {
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
   color: var(--color-text-secondary);
+  margin-top: 0;
 }
 
-.theme-option.active {
+:deep(.theme-option .wd-radio__shape) {
+  display: none !important;
+}
+
+:deep(.theme-option .wd-radio__label) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+:deep(.theme-option.active) {
   border-color: var(--color-primary);
   background-color: var(--color-primary-soft);
   color: var(--color-primary);
   font-weight: 600;
+}
+
+.theme-option__content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
 }
 
 .theme-option__swatch {
@@ -90,9 +131,7 @@ function handleSelect(themeId: ThemeId) {
   font-size: 26rpx;
 }
 
-.theme-option__check {
+:deep(.theme-option__check) {
   margin-left: 8rpx;
-  font-size: 24rpx;
-  font-weight: 700;
 }
 </style>

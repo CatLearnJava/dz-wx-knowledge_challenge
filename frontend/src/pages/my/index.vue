@@ -76,7 +76,7 @@ function handleRecordClick(item: HistoryCardItem) {
       </view>
 
       <!-- 闯关统计（登录态服务端 / 游客态本地） -->
-      <view class="stats-card">
+      <wd-card custom-class="stats-card">
         <view class="stat-item">
           <text class="stat-value">{{ stats.quizCount }}</text>
           <text class="stat-label">闯关次数</text>
@@ -89,16 +89,16 @@ function handleRecordClick(item: HistoryCardItem) {
           <text class="stat-value">{{ stats.avgAccuracy }}%</text>
           <text class="stat-label">平均正确率</text>
         </view>
-      </view>
+      </wd-card>
 
       <!-- 经验值 -->
-      <view class="xp-card">
+      <wd-card custom-class="xp-card">
         <text class="xp-card__label">经验值</text>
         <xp-pill v-if="isLoggedIn" :label="userInfo.total_xp" />
         <view v-else class="guest-pill">
           <text>游客模式 · 不累计经验</text>
         </view>
-      </view>
+      </wd-card>
 
       <!-- 主题色切换 -->
       <theme-picker
@@ -158,15 +158,20 @@ function handleRecordClick(item: HistoryCardItem) {
   color: var(--color-text-tertiary);
 }
 
-.stats-card {
-  display: flex;
-  align-items: center;
+:deep(.stats-card) {
   padding: 28rpx 12rpx;
-  margin-bottom: 20rpx;
+  margin: 0 0 20rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+:deep(.stats-card .wd-card__content) {
+  display: flex;
+  align-items: center;
+  width: 100%;
 }
 
 .stat-item {
@@ -189,16 +194,21 @@ function handleRecordClick(item: HistoryCardItem) {
   color: var(--color-text-secondary);
 }
 
-.xp-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+:deep(.xp-card) {
   padding: 24rpx;
-  margin-bottom: 20rpx;
+  margin: 0 0 20rpx;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+:deep(.xp-card .wd-card__content) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
 }
 
 .xp-card__label {

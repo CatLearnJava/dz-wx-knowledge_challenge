@@ -24,37 +24,54 @@ const sourceBgColor = computed(() => {
 </script>
 
 <template>
-  <view class="record-card" @click="emit('select', item)">
-    <view class="record-card__main">
-      <text class="record-card__title">{{ item.title }}</text>
-      <text class="record-card__meta">
-        <text v-if="item.dateLabel">{{ item.dateLabel }} · </text>{{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
-      </text>
+  <wd-card custom-class="record-card" @click="emit('select', item)">
+    <view class="record-card__body">
+      <view class="record-card__main">
+        <text class="record-card__title">{{ item.title }}</text>
+        <text class="record-card__meta">
+          <text v-if="item.dateLabel">{{ item.dateLabel }} · </text>{{ item.questionCount }} 题 · 正确率 {{ item.accuracy }}%
+        </text>
+      </view>
+      <view class="record-card__side">
+        <wd-icon
+          name="arrow-right"
+          size="28rpx"
+          color="var(--color-text-tertiary)"
+          custom-class="record-card__arrow"
+        />
+        <wd-tag
+          round
+          :color="sourceColor"
+          :bg-color="sourceBgColor"
+          custom-class="record-card__source"
+        >
+          {{ item.sourceLabel }}
+        </wd-tag>
+      </view>
     </view>
-    <view class="record-card__side">
-      <text class="record-card__arrow">›</text>
-      <wd-tag
-        round
-        :color="sourceColor"
-        :bg-color="sourceBgColor"
-        custom-class="record-card__source"
-      >
-        {{ item.sourceLabel }}
-      </wd-tag>
-    </view>
-  </view>
+  </wd-card>
 </template>
 
 <style lang="scss" scoped>
-.record-card {
-  display: flex;
-  align-items: stretch;
-  justify-content: space-between;
+:deep(.record-card) {
   padding: 24rpx;
+  margin: 0;
   border-radius: var(--radius-card);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+:deep(.record-card .wd-card__content) {
+  color: inherit;
+  line-height: inherit;
+}
+
+.record-card__body {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
 }
 
 .record-card__main {
@@ -90,10 +107,8 @@ const sourceBgColor = computed(() => {
   gap: 12rpx;
 }
 
-.record-card__arrow {
-  font-size: 32rpx;
+:deep(.record-card__arrow) {
   line-height: 1;
-  color: var(--color-text-tertiary);
 }
 
 :deep(.record-card__source) {

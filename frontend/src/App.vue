@@ -18,6 +18,7 @@ onLaunch(() => {
 <style lang="scss">
 @import './styles/themes.scss';
 @import './styles/common.scss';
+@import './styles/wot-overrides.scss';
 
 page {
   background-color: var(--color-bg);

@@ -80,18 +80,14 @@ function handleAvatarActionSelect(event: { index: number }) {
     >
       <view class="avatar-preview__topbar">
         <view class="avatar-preview__icon-btn" @click="closeAvatarPreview">
-          <view class="avatar-preview__back-icon" />
+          <wd-icon name="arrow-left" size="36rpx" color="#fff" />
         </view>
         <view
           v-if="isLoggedIn"
           class="avatar-preview__icon-btn"
           @click.stop="openAvatarActions"
         >
-          <view class="avatar-preview__dots">
-            <view class="avatar-preview__dot" />
-            <view class="avatar-preview__dot" />
-            <view class="avatar-preview__dot" />
-          </view>
+          <wd-icon name="more" size="36rpx" color="#fff" />
         </view>
       </view>
       <view class="avatar-preview__stage">
@@ -198,28 +194,6 @@ function handleAvatarActionSelect(event: { index: number }) {
   height: 72rpx;
   border-radius: 50%;
   background-color: rgba(255, 255, 255, 0.16);
-}
-
-.avatar-preview__back-icon {
-  width: 20rpx;
-  height: 20rpx;
-  margin-left: 8rpx;
-  border-left: 4rpx solid #fff;
-  border-bottom: 4rpx solid #fff;
-  transform: rotate(45deg);
-}
-
-.avatar-preview__dots {
-  display: flex;
-  align-items: center;
-  gap: 6rpx;
-}
-
-.avatar-preview__dot {
-  width: 8rpx;
-  height: 8rpx;
-  border-radius: 50%;
-  background-color: #fff;
 }
 
 .avatar-preview__stage {
