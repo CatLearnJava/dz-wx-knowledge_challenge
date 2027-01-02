@@ -14,10 +14,7 @@ import {
 import { useTheme } from '../../composables/useTheme'
 import { useUserStore } from '../../stores/user'
 import { useHistoryStore } from '../../stores/history'
-import {
-  debounce as vDebounce,
-  createDebouncedHandler,
-} from '../../directives/debounce'
+import { createDebouncedHandler } from '../../directives/debounce'
 import AppTabbar from '../../components/app-tabbar/app-tabbar.vue'
 import XpPill from '../../components/xp-pill/xp-pill.vue'
 import TipCard from '../../components/tip-card/tip-card.vue'
@@ -66,11 +63,7 @@ const loadingTipIndex = ref(0)
 const progressMessage = ref('')
 
 const questionCountOptions = [3, 4, 5, 6, 7, 8, 9, 10]
-const questionCountLabels = questionCountOptions.map((count) => `${count} 题`)
 const questionCount = ref(5)
-const questionCountIndex = computed(() =>
-  Math.max(0, questionCountOptions.indexOf(questionCount.value)),
-)
 
 const difficultyOptions: Array<{ label: string; value: Difficulty }> = [
   { label: '混合', value: 'mixed' },
@@ -78,16 +71,11 @@ const difficultyOptions: Array<{ label: string; value: Difficulty }> = [
   { label: '中等', value: 'medium' },
   { label: '困难', value: 'hard' },
 ]
-const difficultyLabels = difficultyOptions.map((item) => item.label)
 const difficulty = ref<Difficulty>('mixed')
-const difficultyIndex = computed(() =>
-  Math.max(
-    0,
-    difficultyOptions.findIndex((item) => item.value === difficulty.value),
-  ),
-)
 const difficultyLabel = computed(
-  () => difficultyOptions[difficultyIndex.value]?.label ?? '混合',
+  () =>
+    difficultyOptions.find((item) => item.value === difficulty.value)?.label ??
+    '混合',
 )
 
 const nickname = computed(() => userInfo.value.nickname || '学习者')
@@ -378,15 +366,13 @@ onUnload(() => {
   cancelActiveFlowForUnload()
 })
 
-function handleQuestionCountChange(event: { detail: { value: string | number } }) {
-  const index = Number(event.detail.value)
-  const count = questionCountOptions[index]
-  if (count) questionCount.value = count
+function handleQuestionCountConfirm(event: { value: string | number }) {
+  const count = Number(event.value)
+  if (questionCountOptions.includes(count)) questionCount.value = count
 }
 
-function handleDifficultyChange(event: { detail: { value: string | number } }) {
-  const index = Number(event.detail.value)
-  const item = difficultyOptions[index]
+function handleDifficultyConfirm(event: { value: string | number }) {
+  const item = difficultyOptions.find((option) => option.value === event.value)
   if (item) difficulty.value = item.value
 }
 
@@ -448,135 +434,125 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
   <view class="page-root index-page" :class="themeClass">
     <view class="page-container">
       <!-- 顶部问候卡 -->
-      <view class="greeting-bar">
-        <view class="greeting-bar__left">
-          <view
-            class="avatar"
-            :class="{ 'is-previewable': Boolean(userInfo.avatar_url) }"
-            @click="handlePreviewAvatar"
-          >
-            <image
-              v-if="userInfo.avatar_url"
-              class="avatar__img"
+      <wd-card custom-class="greeting-card">
+        <view class="greeting-bar">
+          <view class="greeting-bar__left">
+            <wd-avatar
               :src="userInfo.avatar_url"
-              mode="aspectFill"
+              :text="userInfo.avatar_url ? '' : avatarFallbackText"
+              size="56rpx"
+              shape="round"
+              bg-color="var(--color-primary-soft)"
+              color="var(--color-primary)"
+              custom-class="greeting-bar__avatar"
+              @click="handlePreviewAvatar"
             />
-            <text v-else class="avatar__text">{{ avatarFallbackText }}</text>
+            <text class="greeting-bar__hello">你好，{{ nickname }}</text>
           </view>
-          <text class="greeting-bar__hello">你好，{{ nickname }}</text>
+          <xp-pill v-if="isLoggedIn" :label="userInfo.total_xp" />
+          <wd-tag
+            v-else
+            round
+            color="var(--color-text-secondary)"
+            bg-color="var(--color-surface-muted)"
+            custom-class="greeting-bar__guest"
+          >
+            游客模式
+          </wd-tag>
         </view>
-        <xp-pill v-if="isLoggedIn" :label="userInfo.total_xp" />
-        <view v-else class="guest-pill">
-          <text>游客模式</text>
-        </view>
-      </view>
+      </wd-card>
 
       <text class="page-title">今天想闯哪一关？</text>
 
       <!-- 输入卡片 -->
-      <view class="input-card">
+      <wd-card custom-class="quiz-input-card">
         <view class="input-card__head">
-          <text class="input-label">输入你想学的内容</text>
+          <wd-tag
+            round
+            color="var(--color-primary)"
+            bg-color="var(--color-primary-soft)"
+            custom-class="input-label"
+          >
+            输入你想学的内容
+          </wd-tag>
           <view class="fish-icon">
             <text>🐟</text>
           </view>
         </view>
 
         <view class="input-box">
-          <textarea
+          <wd-textarea
             v-model="inputValue"
-            class="input-area"
             placeholder="例如：Python 函数基础，帮我出几道题巩固一下"
+            placeholder-style="color: var(--color-text-tertiary); font-size: 28rpx;"
             :maxlength="2000"
             auto-height
+            no-border
+            custom-class="quiz-textarea"
           />
         </view>
 
         <view class="option-row" :class="{ 'is-disabled': loading }">
-          <picker
-            class="select-field"
-            mode="selector"
-            :range="questionCountLabels"
-            :value="questionCountIndex"
+          <wd-picker
+            :model-value="questionCount"
+            :columns="questionCountOptions"
             :disabled="loading"
-            @change="handleQuestionCountChange"
+            :z-index="2000"
+            custom-class="select-field"
+            @confirm="handleQuestionCountConfirm"
           >
             <view class="select-field__inner">
               <text class="select-field__label">题量</text>
               <view class="select-field__value">
                 <text class="select-field__text">{{ questionCount }} 题</text>
-                <text class="select-field__arrow">▾</text>
+                <wd-icon
+                  name="arrow-down"
+                  size="24rpx"
+                  color="var(--color-text-tertiary)"
+                  custom-class="select-field__arrow"
+                />
               </view>
             </view>
-          </picker>
+          </wd-picker>
 
           <view class="option-row__divider" />
 
-          <picker
-            class="select-field"
-            mode="selector"
-            :range="difficultyLabels"
-            :value="difficultyIndex"
+          <wd-picker
+            :model-value="difficulty"
+            :columns="difficultyOptions"
             :disabled="loading"
-            @change="handleDifficultyChange"
+            :z-index="2000"
+            custom-class="select-field"
+            @confirm="handleDifficultyConfirm"
           >
             <view class="select-field__inner">
               <text class="select-field__label">难度</text>
               <view class="select-field__value">
                 <text class="select-field__text">{{ difficultyLabel }}</text>
-                <text class="select-field__arrow">▾</text>
+                <wd-icon
+                  name="arrow-down"
+                  size="24rpx"
+                  color="var(--color-text-tertiary)"
+                  custom-class="select-field__arrow"
+                />
               </view>
             </view>
-          </picker>
+          </wd-picker>
         </view>
 
-        <!-- #ifdef H5 -->
-        <view
-          class="btn-primary generate-btn"
-          :class="{ 'is-loading': loading }"
-          v-debounce="{ handler: handleGenerate, delay: 300 }"
-        >
-          <template v-if="loading">
-            <text class="generate-btn__text">{{ loadingText }}</text>
-            <view class="loading-dots">
-              <view
-                v-for="n in 3"
-                :key="n"
-                class="loading-dots__dot"
-                :style="{ animationDelay: `${(n - 1) * 0.18}s` }"
-              />
-            </view>
-          </template>
-          <template v-else>
-            <text class="generate-btn__arrow">→</text>
-            <text class="generate-btn__text">开始生成题目</text>
-          </template>
-        </view>
-        <!-- #endif -->
-        <!-- #ifndef H5 -->
-        <view
-          class="btn-primary generate-btn"
-          :class="{ 'is-loading': loading }"
+        <wd-button
+          type="primary"
+          size="large"
+          block
+          round
+          :loading="loading"
+          loading-color="#ffffff"
+          custom-class="generate-btn"
           @click="handleGenerateDebounced"
         >
-          <template v-if="loading">
-            <text class="generate-btn__text">{{ loadingText }}</text>
-            <view class="loading-dots">
-              <view
-                v-for="n in 3"
-                :key="n"
-                class="loading-dots__dot"
-                :style="{ animationDelay: `${(n - 1) * 0.18}s` }"
-              />
-            </view>
-          </template>
-          <template v-else>
-            <text class="generate-btn__arrow">→</text>
-            <text class="generate-btn__text">开始生成题目</text>
-          </template>
-        </view>
-        <!-- #endif -->
-      </view>
+          {{ loading ? loadingText : '开始生成题目' }}
+        </wd-button>
+      </wd-card>
 
       <!-- 学习小贴士 -->
       <view class="tips-section">
@@ -604,43 +580,12 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14rpx 22rpx;
-  margin-bottom: 28rpx;
-  border-radius: var(--radius-pill);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
+  width: 100%;
 }
 
 .greeting-bar__left {
   display: flex;
   align-items: center;
-}
-
-.avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56rpx;
-  height: 56rpx;
-  margin-right: 14rpx;
-  border-radius: 50%;
-  border: 2rpx solid var(--color-primary-soft-border);
-  background-color: var(--color-primary-soft);
-}
-
-.avatar__img {
-  width: 100%;
-  height: 100%;
-}
-
-.avatar.is-previewable {
-  cursor: pointer;
-}
-
-.avatar__text {
-  font-size: 26rpx;
-  font-weight: 700;
-  color: var(--color-primary);
 }
 
 .greeting-bar__hello {
@@ -658,30 +603,11 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
   color: var(--color-text);
 }
 
-.input-card {
-  padding: 24rpx;
-  margin-bottom: 32rpx;
-  border-radius: var(--radius-card);
-  border: 2rpx solid var(--color-border);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
 .input-card__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 16rpx;
-}
-
-.input-label {
-  padding: 8rpx 20rpx;
-  border-radius: var(--radius-pill);
-  border: 2rpx solid var(--color-primary-soft-border);
-  background-color: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: 24rpx;
-  font-weight: 600;
 }
 
 .fish-icon {
@@ -701,22 +627,13 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
   border-radius: var(--radius-sm);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
-}
-
-.input-area {
-  width: 100%;
-  min-height: 150rpx;
-  padding: 20rpx;
-  box-sizing: border-box;
-  font-size: 28rpx;
-  line-height: 1.6;
-  color: var(--color-text);
+  overflow: hidden;
 }
 
 .option-row {
   display: flex;
   align-items: stretch;
-  margin-bottom: 8rpx;
+  margin-bottom: 12rpx;
   border-radius: var(--radius-sm);
   border: 2rpx solid var(--color-border);
   background-color: var(--color-surface);
@@ -734,16 +651,13 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
   background-color: var(--color-border);
 }
 
-.select-field {
-  flex: 1;
-  min-width: 0;
-}
-
 .select-field__inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
   padding: 18rpx 24rpx;
+  box-sizing: border-box;
 }
 
 .select-field__label {
@@ -760,70 +674,6 @@ const handleGenerateDebounced = createDebouncedHandler(() => {
 .select-field__text {
   font-size: 26rpx;
   font-weight: 600;
-}
-
-.select-field__arrow {
-  margin-left: 6rpx;
-  font-size: 22rpx;
-  line-height: 1;
-  color: var(--color-text-tertiary);
-}
-
-.generate-btn {
-  margin-top: 12rpx;
-}
-
-.generate-btn__arrow {
-  margin-right: 10rpx;
-  font-size: 30rpx;
-  font-weight: 700;
-}
-
-.generate-btn__text {
-  font-size: 30rpx;
-  font-weight: 700;
-}
-
-.generate-btn.is-loading {
-  animation: soft-pulse 1.6s ease-in-out infinite;
-}
-
-.loading-dots {
-  display: flex;
-  align-items: center;
-  margin-left: 8rpx;
-}
-
-.loading-dots__dot {
-  width: 10rpx;
-  height: 10rpx;
-  margin-left: 6rpx;
-  border-radius: 50%;
-  background-color: var(--color-on-primary);
-  animation: dot-bounce 1s ease-in-out infinite;
-}
-
-@keyframes soft-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.84;
-  }
-}
-
-@keyframes dot-bounce {
-  0%,
-  80%,
-  100% {
-    opacity: 0.35;
-    transform: translateY(0);
-  }
-  40% {
-    opacity: 1;
-    transform: translateY(-6rpx);
-  }
 }
 
 .section-title {

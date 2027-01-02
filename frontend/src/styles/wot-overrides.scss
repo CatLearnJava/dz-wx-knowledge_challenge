@@ -125,6 +125,126 @@
   margin-left: 8rpx;
 }
 
+// 闯关页（首页）：问候卡 / 输入卡片 / 选择器 / 文本域 / 生成按钮 / 小贴士
+.greeting-card.wd-card.wd-card {
+  padding: 14rpx 22rpx;
+  margin: 0 0 28rpx;
+  border-radius: var(--radius-pill);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.4;
+}
+
+.greeting-card.wd-card .wd-card__content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.greeting-bar__avatar.wd-avatar.wd-avatar {
+  margin-right: 14rpx;
+  border: 2rpx solid var(--color-primary-soft-border);
+  flex-shrink: 0;
+}
+
+.greeting-bar__guest.wd-tag.wd-tag {
+  height: 52rpx;
+  padding: 0 20rpx;
+  border-radius: var(--radius-pill);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 48rpx;
+}
+
+.quiz-input-card.wd-card.wd-card {
+  padding: 24rpx;
+  margin: 0 0 32rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.quiz-input-card.wd-card .wd-card__content {
+  color: inherit;
+  line-height: inherit;
+}
+
+.input-label.wd-tag.wd-tag {
+  height: auto;
+  padding: 8rpx 20rpx;
+  border-radius: var(--radius-pill);
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.quiz-textarea.wd-textarea.wd-textarea.wd-textarea {
+  padding: 0;
+  background: transparent;
+}
+
+.quiz-textarea.wd-textarea .wd-textarea__value {
+  background: transparent;
+}
+
+.quiz-textarea.wd-textarea .wd-textarea__inner {
+  width: 100%;
+  min-height: 150rpx;
+  padding: 20rpx;
+  box-sizing: border-box;
+  font-size: 28rpx;
+  line-height: 1.6;
+  color: var(--color-text);
+}
+
+.select-field.wd-picker.wd-picker {
+  flex: 1;
+  min-width: 0;
+}
+
+.select-field__arrow.wd-icon.wd-icon {
+  margin-left: 6rpx;
+}
+
+.generate-btn.wd-button.wd-button {
+  margin-top: 12rpx;
+  height: 92rpx;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-button);
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.generate-btn.wd-button .wd-button__text {
+  font-weight: 700;
+}
+
+.tip-bar.wd-notice-bar.wd-notice-bar {
+  padding: 22rpx 24rpx;
+  margin-bottom: 16rpx;
+  border: 2rpx solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 26rpx;
+  line-height: 1.5;
+}
+
+.tip-bar.wd-notice-bar .wd-notice-bar__wrap {
+  height: auto;
+  line-height: 1.5;
+}
+
+.tip-bar.wd-notice-bar .wd-notice-bar__content {
+  font-size: 26rpx;
+  line-height: 1.5;
+  white-space: normal;
+}
+
 // 昵称输入框
 .nickname-editor__input.wd-input.wd-input {
   width: 420rpx;
