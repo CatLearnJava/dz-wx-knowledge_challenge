@@ -2,7 +2,9 @@
 // 小程序端自定义组件样式隔离，页面 scoped 样式无法穿透 wot 组件内部，统一放到全局样式
 
 // 「我的」页：统计卡片 / 经验值卡片 / 历史记录卡片 / 主题卡片
-.stats-card.wd-card {
+// 注意：wot 组件内部规则形如 `.wd-card.data-v-xxx`（2 个类），这里重复叠加类名提高优先级，
+// 否则同优先级下组件自身 wxss 会覆盖全局样式，导致 padding 不生效。
+.stats-card.wd-card.wd-card {
   padding: 36rpx 16rpx;
   margin: 0 0 24rpx;
   border-radius: var(--radius-card);
@@ -18,7 +20,7 @@
   width: 100%;
 }
 
-.xp-card.wd-card {
+.xp-card.wd-card.wd-card {
   padding: 32rpx;
   margin: 0 0 24rpx;
   border-radius: var(--radius-card);
@@ -35,7 +37,7 @@
   width: 100%;
 }
 
-.record-card.wd-card {
+.record-card.wd-card.wd-card {
   padding: 36rpx 24rpx;
   margin: 0;
   border-radius: var(--radius-card);
@@ -54,7 +56,7 @@
   line-height: 1;
 }
 
-.record-card__source.wd-tag {
+.record-card__source.wd-tag.wd-tag {
   height: auto;
   padding: 6rpx 16rpx;
   font-size: 21rpx;
@@ -62,7 +64,7 @@
   white-space: nowrap;
 }
 
-.theme-card.wd-card {
+.theme-card.wd-card.wd-card {
   padding: 32rpx 28rpx 36rpx;
   margin: 0 0 32rpx;
   border-radius: var(--radius-card);
@@ -81,12 +83,12 @@
   line-height: inherit;
 }
 
-.theme-options.wd-radio-group {
+.theme-options.wd-radio-group.wd-radio-group {
   display: flex;
   gap: 20rpx;
 }
 
-.theme-option.wd-radio {
+.theme-option.wd-radio.wd-radio {
   flex: 1;
   display: flex;
   align-items: center;
@@ -112,7 +114,7 @@
   color: inherit;
 }
 
-.theme-option.active.wd-radio {
+.theme-option.active.wd-radio.wd-radio {
   border-color: var(--color-primary);
   background-color: var(--color-primary-soft);
   color: var(--color-primary);
@@ -124,7 +126,7 @@
 }
 
 // 昵称输入框
-.nickname-editor__input.wd-input {
+.nickname-editor__input.wd-input.wd-input {
   width: 420rpx;
   height: 68rpx;
   padding: 0 20rpx;
