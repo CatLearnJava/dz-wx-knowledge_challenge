@@ -36,6 +36,9 @@ const avatarSheetActions: AvatarSheetAction[] = [
   { name: '使用微信头像', openType: 'chooseAvatar' },
 ]
 
+const avatarSheetItemStyle =
+  'width:100%;height:48px;margin:0;padding:0;border-radius:0;background-color:transparent;color:rgba(0,0,0,0.85);font-size:16px;font-weight:500;line-height:48px;'
+
 function handleAvatarActionSelect(event: { index: number }) {
   const action = avatarSheetActions[event.index]
   // 微信头像依赖原生 button open-type="chooseAvatar" 触发，不能通过点击回调主动调用
@@ -96,23 +99,36 @@ function handleAvatarActionSelect(event: { index: number }) {
     <!-- 头像更换操作面板：拍照 / 相册 / 微信头像（wot-design-uni wd-action-sheet） -->
     <wd-action-sheet
       v-model="avatarActionVisible"
-      cancel-text="取消"
       :z-index="3000"
       @cancel="closeAvatarActions"
     >
-      <wd-button
+      <view
         v-for="(action, index) in avatarSheetActions"
         :key="action.name"
-        custom-class="avatar-actions-sheet__item"
-        type="text"
-        block
-        :open-type="action.openType"
-        :disabled="savingAvatar"
-        @click="handleAvatarActionSelect({ index })"
-        @chooseavatar="handleChooseAvatar"
+        class="avatar-actions-sheet__row"
       >
-        {{ action.name }}
-      </wd-button>
+        <wd-button
+          type="text"
+          block
+          :custom-style="avatarSheetItemStyle"
+          :open-type="action.openType"
+          :disabled="savingAvatar"
+          @click="handleAvatarActionSelect({ index })"
+          @chooseavatar="handleChooseAvatar"
+        >
+          {{ action.name }}
+        </wd-button>
+      </view>
+      <view class="avatar-actions-sheet__row">
+        <wd-button
+          type="text"
+          block
+          :custom-style="avatarSheetItemStyle"
+          @click="closeAvatarActions"
+        >
+          取消
+        </wd-button>
+      </view>
     </wd-action-sheet>
   </view>
 </template>
@@ -196,49 +212,11 @@ function handleAvatarActionSelect(event: { index: number }) {
   height: 100%;
 }
 
-.profile-avatar :deep(.wd-button.avatar-actions-sheet__item) {
-  width: 100%;
-  height: var(--wot-action-sheet-action-height, 48px);
-  margin: 0;
-  padding: 0;
-  border-radius: 0;
-  background-color: var(--wot-action-sheet-bg, #fff);
-  color: var(--wot-action-sheet-color, rgba(0, 0, 0, 0.85));
-  font-size: var(--wot-action-sheet-fs, 16px);
-  font-weight: var(--wot-action-sheet-weight, 500);
-  line-height: var(--wot-action-sheet-action-height, 48px);
+.avatar-actions-sheet__row {
+  background-color: #fff;
 }
 
-.profile-avatar :deep(.wd-button.avatar-actions-sheet__item .wd-button__text) {
-  color: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-  line-height: 1;
-}
-
-.profile-avatar :deep(.wd-button.avatar-actions-sheet__item + .wd-button.avatar-actions-sheet__item) {
-  border-top: 1px solid var(--wot-color-border-light, #e8e8e8);
-}
-
-.profile-avatar :deep(.wd-button.avatar-actions-sheet__item::after) {
-  border: none;
-}
-
-.profile-avatar :deep(.wd-button.avatar-actions-sheet__item:not(.is-disabled):active) {
-  background-color: var(--wot-action-sheet-active-color, #f5f5f5);
-}
-
-.profile-avatar :deep(.wd-action-sheet__cancel) {
-  width: 100%;
-  height: var(--wot-action-sheet-action-height, 48px);
-  margin: 0;
-  padding: 0;
-  border-radius: 0;
-  border-top: 1px solid var(--wot-color-border-light, #e8e8e8);
-  background-color: var(--wot-action-sheet-bg, #fff);
-  color: var(--wot-action-sheet-color, rgba(0, 0, 0, 0.85));
-  font-size: var(--wot-action-sheet-fs, 16px);
-  font-weight: var(--wot-action-sheet-weight, 500);
-  line-height: var(--wot-action-sheet-action-height, 48px);
+.avatar-actions-sheet__row + .avatar-actions-sheet__row {
+  border-top: 1px solid #e8e8e8;
 }
 </style>
