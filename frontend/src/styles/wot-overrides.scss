@@ -322,6 +322,141 @@
   line-height: 48rpx;
 }
 
+// 知识库页：出题横幅 / 上传卡片 / 文档状态与卡片 / 配置弹层
+.generating-banner__spinner.wd-loading.wd-loading {
+  flex-shrink: 0;
+  margin-right: 18rpx;
+}
+
+.kb-upload-card.wd-card.wd-card {
+  padding: 28rpx;
+  margin: 0 0 28rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.kb-upload-btn.wd-button.wd-button.wd-button {
+  height: 84rpx;
+  border: none;
+  border-radius: 999rpx;
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.kb-upload-btn.is-disabled.wd-button.wd-button.wd-button {
+  opacity: 0.55;
+}
+
+.kb-state-tip.wd-status-tip.wd-status-tip {
+  padding: 64rpx 36rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx dashed var(--color-border-strong);
+  background-color: var(--color-surface);
+}
+
+.kb-state-btn.wd-button.wd-button.wd-button {
+  height: 68rpx;
+  margin-top: 24rpx;
+  padding: 0 40rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid var(--color-primary-soft-border);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.doc-card.wd-card.wd-card {
+  padding: 24rpx;
+  margin: 0 0 20rpx;
+  border-radius: var(--radius-card);
+  border: 2rpx solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  line-height: 1.5;
+}
+
+.doc-card.is-generating.wd-card.wd-card {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+}
+
+.doc-type-tag.wd-tag.wd-tag {
+  height: auto;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.doc-status__spinner.wd-loading.wd-loading {
+  flex-shrink: 0;
+  margin-right: 10rpx;
+}
+
+.doc-action-btn.wd-button.wd-button.wd-button {
+  height: 64rpx;
+  margin: 0 0 0 16rpx;
+  padding: 0 32rpx;
+  border-radius: 999rpx;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+
+.doc-action-btn--primary.wd-button.wd-button.wd-button {
+  border: none;
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+}
+
+.doc-action-btn--ghost.wd-button.wd-button.wd-button {
+  border: 2rpx solid var(--color-border-strong);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+}
+
+.doc-action-btn.is-disabled.wd-button.wd-button.wd-button {
+  opacity: 0.5;
+}
+
+.config-popup.wd-popup.wd-popup {
+  max-height: 86vh;
+  overflow-y: auto;
+  border-radius: 32rpx 32rpx 0 0;
+  background-color: var(--color-surface);
+}
+
+.config-picker-field.wd-picker.wd-picker {
+  flex-shrink: 0;
+}
+
+.config-btn.wd-button.wd-button.wd-button {
+  flex: 1;
+  height: 84rpx;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.config-btn--cancel.wd-button.wd-button.wd-button {
+  margin-right: 20rpx;
+  border: 2rpx solid var(--color-border-strong);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+}
+
+.config-btn--confirm.wd-button.wd-button.wd-button {
+  border: none;
+  background: var(--color-primary-gradient);
+  color: var(--color-on-primary);
+}
+
 // 昵称输入框
 .nickname-editor__input.wd-input.wd-input {
   width: 420rpx;
