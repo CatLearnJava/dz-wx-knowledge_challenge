@@ -158,6 +158,8 @@ export function useAvatarUpload() {
         ) as { path?: string; size?: number; type?: string } | undefined
         const filePath = res.tempFilePaths?.[0] || tempFile?.path
         if (!filePath) return
+        // 进入裁剪页前先关闭预览层，避免真机上预览层盖住裁剪组件
+        avatarPreviewVisible.value = false
         cropSource.value = filePath
         cropVisible.value = true
       },
@@ -181,6 +183,9 @@ export function useAvatarUpload() {
   function handleCropCancel() {
     cropVisible.value = false
     cropSource.value = ''
+    if (userInfo.value.avatar_url) {
+      avatarPreviewVisible.value = true
+    }
   }
 
   function handleCropConfirm(filePath: string) {

@@ -138,12 +138,13 @@ function handleAvatarActionSelect(event: { index: number }) {
       </view>
     </wd-action-sheet>
 
-    <avatar-cropper
-      v-if="cropVisible"
-      :src="cropSource"
-      @cancel="handleCropCancel"
-      @confirm="handleCropConfirm"
-    />
+    <view v-if="cropVisible" class="avatar-crop-layer">
+      <avatar-cropper
+        :src="cropSource"
+        @cancel="handleCropCancel"
+        @confirm="handleCropConfirm"
+      />
+    </view>
   </view>
 </template>
 
@@ -235,6 +236,15 @@ function handleAvatarActionSelect(event: { index: number }) {
 .avatar-preview__img {
   width: 100%;
   height: 100%;
+}
+
+.avatar-crop-layer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2500;
 }
 
 .avatar-actions-sheet__row {
