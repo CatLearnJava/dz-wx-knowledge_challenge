@@ -77,7 +77,7 @@ const sourceBgColor = computed(() => {
 .record-card__main {
   flex: 1;
   min-width: 0;
-  margin-right: 16rpx;
+  margin-right: 12rpx;
 }
 
 .record-card__title {
